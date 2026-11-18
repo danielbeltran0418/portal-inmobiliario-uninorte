@@ -5,6 +5,7 @@ import { ejecutarInferenciaIA } from './cliente';
 import { HERRAMIENTAS_IA, MensajeHistorial } from './tipos';
 import { MENSAJE_CONCURRENCIA } from './limites';
 import { recuperarContexto } from '@/lib/rag/contexto';
+import { publicarEvento } from '@/lib/colas/publicador';
 
 export interface ResultadoDespacho {
   conversacionId: string;
@@ -104,6 +105,7 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
       tokens_salida: 0,
       modelo: 'sistema',
     });
+    await avisarConversacion(lead, conv.id);
     return { conversacionId: conv.id, respuestaAgente: MENSAJE_CONCURRENCIA };
   }
 
@@ -198,10 +200,28 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
     p_ip: null,
   });
 
+  await avisarConversacion(lead, conv.id);
+
   return {
     conversacionId: conv.id,
     respuestaAgente: respuestaTexto,
   };
+}
+
+/**
+ * Aviso en tiempo real (Fase 4): el chat del comprador, que puede estar
+ * esperando "el asistente esta preparando tu conversacion", y la bandeja del
+ * vendedor se refrescan solos. Solo ids; nunca lanza.
+ */
+async function avisarConversacion(
+  lead: { id: string; comprador_id: string; vendedor_id: string },
+  conversacionId: string,
+): Promise<void> {
+  await publicarEvento({
+    tipo: 'conversacion.actualizada',
+    destinatarios: [lead.comprador_id, lead.vendedor_id],
+    datos: { leadId: lead.id, conversacionId },
+  });
 }
 
 export async function procesarLeadsNuevos(limite = 20): Promise<number> {

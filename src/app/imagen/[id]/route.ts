@@ -28,10 +28,12 @@ export async function GET(_peticion: Request, contexto: { params: Promise<{ id: 
   // ANÓNIMA de arriba ya autorizó (fila existente de una propiedad publicada).
   // Un objeto ausente es un 404, no un 503: 503 significa "problema temporal,
   // reintentalo", y hace que el navegador y los rastreadores insistan sobre algo
-  // que nunca va a aparecer. Solo un fallo real del almacén merece 503.
-  const almacen = obtenerAlmacen()
+  // que nunca va a aparecer. Solo un fallo real del almacén merece 503, y
+  // también un almacén sin configurar (obtenerAlmacen lanza SIN_CONFIGURAR):
+  // por eso va dentro del try.
   let url: string
   try {
+    const almacen = obtenerAlmacen()
     if (!(await almacen.existe(data.ruta_storage))) {
       return new Response(null, { status: 404, headers: cabeceras })
     }

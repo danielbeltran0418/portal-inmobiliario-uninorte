@@ -10,6 +10,24 @@ const ORIGENES_CONEXION = [
   'https://challenges.cloudflare.com',
 ]
 
+/**
+ * Origen del servidor WebSocket de tiempo real (Fase 4), p. ej.
+ * ws://127.0.0.1:56380. 'self' no lo cubre: es otro esquema y otro puerto.
+ * Solo se acepta ws:// o wss:// con host y puerto; cualquier otra cosa se
+ * ignora en lugar de abrir la CSP.
+ */
+export function origenTiempoReal(url: string | undefined): string | null {
+  const limpio = url?.trim()
+  if (!limpio) return null
+  try {
+    const u = new URL(limpio)
+    if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return null
+    return `${u.protocol}//${u.host}`
+  } catch {
+    return null
+  }
+}
+
 // Sin Buffer: este modulo lo importa el middleware, que corre en el runtime
 // Edge, donde Buffer no existe. crypto.getRandomValues y btoa si estan.
 export function generarNonce(): string {
@@ -38,7 +56,7 @@ export function construirCabeceras(nonce: string): Record<string, string> {
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob: ${ORIGEN_IMAGENES_R2}`,
     `font-src 'self'`,
-    `connect-src 'self' ${ORIGENES_CONEXION.join(' ')}`,
+    `connect-src 'self' ${[...ORIGENES_CONEXION, origenTiempoReal(process.env.NEXT_PUBLIC_TIEMPO_REAL_URL)].filter(Boolean).join(' ')}`,
     `frame-src https://challenges.cloudflare.com`,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,

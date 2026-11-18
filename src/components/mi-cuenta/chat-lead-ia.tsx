@@ -27,6 +27,15 @@ export function ChatLeadIA({
   abiertoInicial = false,
 }: Props) {
   const [mensajes, setMensajes] = useState<MensajeChat[]>(mensajesIniciales)
+  // Cuando la pagina se vuelve a renderizar en el servidor (router.refresh tras
+  // un evento en tiempo real), llegan mensajes nuevos por props: el estado
+  // local los adopta si no tiene menos de los que ya muestra (asi no se pisa
+  // un mensaje propio recien enviado que el servidor aun no devuelve).
+  const [mensajesPrevios, setMensajesPrevios] = useState(mensajesIniciales)
+  if (mensajesIniciales !== mensajesPrevios) {
+    setMensajesPrevios(mensajesIniciales)
+    if (mensajesIniciales.length >= mensajes.length) setMensajes(mensajesIniciales)
+  }
   const [texto, setTexto] = useState('')
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)

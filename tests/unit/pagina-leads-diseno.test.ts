@@ -10,6 +10,8 @@ vi.mock('next/navigation', () => ({ redirect: (r: string) => { throw new Error(`
 vi.mock('@/lib/leads/consultas', () => ({ listarLeadsDelVendedor: () => leads() }))
 vi.mock('@/lib/ia/consultas', () => ({ listarConversacionesVendedor: async () => ({}) }))
 vi.mock('@/app/(vendedor)/panel/leads/acciones', () => ({ aceptarLead: vi.fn(), descartarLead: vi.fn() }))
+// La conexion en vivo es un componente cliente con useRouter: fuera del App Router no se renderiza.
+vi.mock('@/components/tiempo-real/refresco-en-vivo', () => ({ RefrescoEnVivo: () => null }))
 
 const { default: PaginaLeads } = await import('@/app/(vendedor)/panel/leads/page')
 

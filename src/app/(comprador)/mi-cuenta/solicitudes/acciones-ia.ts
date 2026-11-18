@@ -182,6 +182,15 @@ export async function enviarMensajeComprador(
     console.warn('[IA] Error en inferencia de respuesta:', errInferencia)
   }
 
+  // Tiempo real: la bandeja del vendedor y las otras pestanas del comprador se
+  // refrescan solas. Solo ids; nunca lanza.
+  const { publicarEvento } = await import('@/lib/colas/publicador')
+  await publicarEvento({
+    tipo: 'conversacion.actualizada',
+    destinatarios: [usuario.id, conv.vendedor_id],
+    datos: { leadId: conv.lead_id, conversacionId },
+  })
+
   revalidatePath('/mi-cuenta')
   return { ok: true, respuesta: respuestaTexto }
 }

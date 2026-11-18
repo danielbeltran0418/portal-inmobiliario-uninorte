@@ -2,7 +2,8 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { connect, type ChannelModel, type ConfirmChannel } from 'amqplib'
 import { crearSobre, type DatosTarea, type NombreTarea } from './contratos'
-import { EXCHANGE_TAREAS, declararTopologia } from './topologia'
+import { EXCHANGE_EVENTOS, EXCHANGE_TAREAS, declararTopologia } from './topologia'
+import { esquemaEvento, type Evento } from '@/lib/tiempo-real/eventos'
 
 /**
  * Publica tareas en RabbitMQ desde el servidor de Next.
@@ -44,17 +45,33 @@ async function abrir(): Promise<Conexion> {
   const url = process.env.RABBITMQ_URL?.trim()
   if (!url) throw new ErrorCola('SIN_CONFIGURAR', 'Falta la variable de entorno RABBITMQ_URL')
 
-  const modelo = await conTiempoLimite(connect(url), 'conectar con RabbitMQ')
+  // Si el tiempo se agota, la conexión puede llegar igual más tarde: se cierra
+  // al llegar para no dejarla huérfana.
+  const conectando = connect(url)
+  let modelo: ChannelModel
+  try {
+    modelo = await conTiempoLimite(conectando, 'conectar con RabbitMQ')
+  } catch (error) {
+    conectando.then((m) => m.close()).catch(() => undefined)
+    throw error
+  }
   const olvidar = () => { global_[CLAVE_GLOBAL] = null }
   // Sin un listener de 'error', un fallo de red tumbaría el proceso de Next.
   modelo.on('error', olvidar)
   modelo.on('close', olvidar)
 
-  const canal = await modelo.createConfirmChannel()
-  canal.on('error', olvidar)
-  canal.on('close', olvidar)
-  await declararTopologia(canal)
-  return { modelo, canal }
+  try {
+    const canal = await modelo.createConfirmChannel()
+    canal.on('error', olvidar)
+    canal.on('close', olvidar)
+    await declararTopologia(canal)
+    return { modelo, canal }
+  } catch (error) {
+    // Conectó pero no pudo preparar el canal: cerrar, o cada reintento dejaría
+    // una conexión AMQP abierta.
+    await modelo.close().catch(() => undefined)
+    throw error
+  }
 }
 
 function obtenerConexion(): Promise<Conexion> {
@@ -115,6 +132,36 @@ export async function encolarOEjecutar<T extends NombreTarea>(
     console.warn(`[colas] No se pudo encolar ${tarea} (${error instanceof ErrorCola ? error.codigo : 'FALLO'}); se ejecuta en línea.`)
     await respaldo()
     return 'en_linea'
+  }
+}
+
+/**
+ * Publica un evento en tiempo real (portal.eventos). NUNCA lanza: un aviso que
+ * no llega solo significa que la pantalla del usuario no se refresca sola; el
+ * dato ya está guardado. No persistente y sin esperar al worker.
+ */
+export async function publicarEvento(evento: Evento): Promise<boolean> {
+  const validado = esquemaEvento.safeParse(evento)
+  if (!validado.success) {
+    console.warn(`[eventos] Evento inválido descartado (${evento?.tipo ?? 'sin tipo'}).`)
+    return false
+  }
+  try {
+    const { canal } = await obtenerConexion()
+    await conTiempoLimite(
+      new Promise<void>((resolver, rechazar) => {
+        canal.publish(EXCHANGE_EVENTOS, validado.data.tipo, Buffer.from(JSON.stringify(validado.data)), {
+          persistent: false,
+          contentType: 'application/json',
+          type: validado.data.tipo,
+        }, (error) => (error ? rechazar(error) : resolver()))
+      }),
+      'confirmación del broker',
+    )
+    return true
+  } catch {
+    console.warn(`[eventos] No se pudo publicar ${validado.data.tipo}.`)
+    return false
   }
 }
 

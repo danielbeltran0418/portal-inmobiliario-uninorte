@@ -120,6 +120,10 @@ const agregadasLocal = completar('.env.local', [
   ['OLLAMA_URL', 'http://127.0.0.1:56334'],
   ['OLLAMA_MODELO_CHAT', 'qwen2.5:7b'],
   ['OLLAMA_MODELO_EMBEDDINGS', 'bge-m3'],
+  // Fase 4: WebSocket de tiempo real.
+  ['TIEMPO_REAL_SECRETO', randomBytes(32).toString('hex')],
+  ['TIEMPO_REAL_PUERTO', '56380'],
+  ['NEXT_PUBLIC_TIEMPO_REAL_URL', 'ws://127.0.0.1:56380'],
 ])
 for (const [ruta, nombres] of [['.env.docker', agregadasDocker], ['.env.local', agregadasLocal]]) {
   if (nombres.length > 0) console.log(`${ruta}: agregadas ${nombres.join(', ')}.`)

@@ -5,7 +5,8 @@ const firma = vi.fn()
 const existe = vi.fn()
 const consulta = vi.fn()
 vi.mock('@/lib/supabase/cliente-publico', () => ({ crearClientePublico: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: consulta }) }) }) }) }))
-vi.mock('@/lib/almacenamiento', () => ({ obtenerAlmacen: () => ({ existe, firmarLectura: firma }) }))
+const obtenerAlmacen = vi.fn(() => ({ existe, firmarLectura: firma }))
+vi.mock('@/lib/almacenamiento', () => ({ obtenerAlmacen: () => obtenerAlmacen() }))
 const { GET } = await import('@/app/imagen/[id]/route')
 const contexto = { params: Promise.resolve({ id: '12345678-1234-4234-8234-123456789abc' }) }
 it('no firma una imagen invisible para anon', async () => {
@@ -62,4 +63,17 @@ it('un objeto ausente del almacen es 404 sin firmar; un fallo del almacen es 503
   existe.mockResolvedValueOnce(true)
   firma.mockResolvedValueOnce('https://cuenta.r2.cloudflarestorage.com/fotos/firma')
   expect((await GET(new Request('http://localhost/imagen/id'), contexto)).status).toBe(307)
+})
+
+it('un almacen sin configurar (R2_* ausentes) responde 503, no 500; configurado responde 307 (caso positivo)', async () => {
+  consulta.mockResolvedValue({ data: { ruta_storage: 'dueno/casa/foto.webp', propiedades: { estado: 'publicada' } }, error: null })
+  obtenerAlmacen.mockImplementationOnce(() => { throw new Error('Faltan variables de entorno de R2') })
+  const sinConfigurar = await GET(new Request('http://localhost/imagen/id'), contexto)
+  expect(sinConfigurar.status).toBe(503)
+  expect(sinConfigurar.headers.get('cache-control')).toBe('no-store')
+
+  existe.mockResolvedValueOnce(true)
+  firma.mockResolvedValueOnce('https://cuenta.r2.cloudflarestorage.com/b/dueno/casa/foto.webp?X-Amz-Signature=x')
+  const configurado = await GET(new Request('http://localhost/imagen/id'), contexto)
+  expect(configurado.status).toBe(307)
 })

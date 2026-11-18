@@ -5,6 +5,7 @@ import { sesionActual } from '@/lib/auth/sesion'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
 import { listarConversacionesComprador } from '@/lib/ia/consultas'
 import { ChatLeadIA } from '@/components/mi-cuenta/chat-lead-ia'
+import { RefrescoEnVivo } from '@/components/tiempo-real/refresco-en-vivo'
 
 export const metadata: Metadata = {
   title: 'Chat con el asistente | Portal Inmobiliario',
@@ -39,6 +40,7 @@ export default async function PaginaChatAgendamiento(
     <div className="space-y-4">
       <Link href="/mi-cuenta" className="text-sm text-marca hover:underline">← Mis solicitudes</Link>
       <h1 className="text-2xl font-semibold text-tinta">Asistente de {titulo}</h1>
+      <RefrescoEnVivo tipos={['conversacion.actualizada']} leadId={leadId} />
       <p className="text-sm text-tinta-suave">
         Pregúntale al asistente lo que quieras sobre la propiedad o pídele un horario de visita. Solo te ofrecerá las horas que el propietario marcó como disponibles, y
         cuando la visita quede agendada le llegará un correo al propietario. Puedes cancelarla o moverla sin
@@ -54,7 +56,7 @@ export default async function PaginaChatAgendamiento(
         />
       ) : (
         <p className="rounded-md border border-linea bg-superficie p-6 text-tinta-suave">
-          El asistente todavía está preparando tu conversación. Recarga la página en unos segundos.
+          El asistente todavía está preparando tu conversación. Aparecerá aquí en unos segundos; si no, recarga la página.
         </p>
       )}
     </div>

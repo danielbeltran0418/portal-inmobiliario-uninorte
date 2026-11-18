@@ -19,6 +19,12 @@ export const EXCHANGE_TAREAS = 'portal.tareas'
 export const EXCHANGE_REINTENTOS = 'portal.reintentos'
 export const EXCHANGE_MUERTOS = 'portal.muertos'
 export const COLA_MUERTOS = 'portal.muertos'
+/**
+ * Eventos en tiempo real (Fase 4): topic, routing key = tipo de evento. Cada
+ * servidor WebSocket se suscribe con su propia cola exclusiva y temporal. Los
+ * mensajes no son persistentes: un aviso viejo no le sirve a nadie.
+ */
+export const EXCHANGE_EVENTOS = 'portal.eventos'
 
 export const colaDe = (tarea: NombreTarea): string => `portal.${tarea}`
 export const colaReintentoDe = (tarea: NombreTarea): string => `portal.${tarea}.reintento`
@@ -32,6 +38,7 @@ export async function declararTopologia(canal: Channel): Promise<void> {
   await canal.assertExchange(EXCHANGE_TAREAS, 'direct', { durable: true })
   await canal.assertExchange(EXCHANGE_REINTENTOS, 'direct', { durable: true })
   await canal.assertExchange(EXCHANGE_MUERTOS, 'fanout', { durable: true })
+  await canal.assertExchange(EXCHANGE_EVENTOS, 'topic', { durable: true })
   await canal.assertQueue(COLA_MUERTOS, { durable: true })
   await canal.bindQueue(COLA_MUERTOS, EXCHANGE_MUERTOS, '')
 
