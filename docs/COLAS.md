@@ -29,6 +29,7 @@ Consola de RabbitMQ: http://127.0.0.1:56373 (usuario `portal`, contraseña
 | `cita.avisar` | reservar, mover o cancelar una visita | correo a la otra parte |
 | `leads.barrer` | programador, 06:00 UTC | atiende leads nuevos sin conversación |
 | `busquedas.notificar` | programador, 08:00 UTC | envía las alertas de búsquedas guardadas |
+| `propiedad.indexar` | editar o cambiar el estado de una propiedad; `npm run ia:indexar` | recalcula o retira su embedding (ver docs/RAG.md) |
 
 Los contratos (esquemas zod) están en `src/lib/colas/contratos.ts`. Quien publica
 valida antes de enviar y el worker vuelve a validar al recibir.

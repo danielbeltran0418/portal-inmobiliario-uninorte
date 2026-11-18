@@ -1,5 +1,15 @@
 import { vi } from 'vitest';
 vi.mock('server-only', () => ({}));
+// Aqui se prueba la base (conversacion, mensajes, auditoria, idempotencia), no
+// el modelo: Ollama falla en el acto y el despachador usa su respuesta de
+// contingencia, como hacia antes sin claves de OpenAI/Gemini. Sin esto, el
+// barrido de la prueba 3 haria inferencia real con decenas de leads.
+vi.mock('@/lib/ia/cliente', () => ({
+  ejecutarInferenciaIA: async () => { throw new Error('IA no disponible en la prueba'); },
+}));
+vi.mock('@/lib/rag/contexto', () => ({
+  recuperarContexto: async () => ({ conocimiento: [], alternativas: [] }),
+}));
 
 import { describe, it, expect } from 'vitest';
 import { clienteAdmin } from './ayudantes';

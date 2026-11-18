@@ -11,6 +11,7 @@ import { notFound } from 'next/navigation'
 import { crearClientePublico } from '@/lib/supabase/cliente-publico'
 import { leerFiltros, type ParametrosCatalogo } from '@/lib/catalogo/filtros'
 import { listarPropiedadesPublicas, TAMANO_PAGINA } from '@/lib/catalogo/consultas'
+import { rankingSemantico } from '@/lib/catalogo/semantica'
 
 type Entrada = { params: Promise<{ barrio: string }>; searchParams: Promise<ParametrosCatalogo> }
 
@@ -35,7 +36,8 @@ export default async function PaginaBarrio({ params, searchParams }: Entrada) {
   // La URL es entrada no confiable: un desplazamiento excesivo se trata como primera página.
   if (!Number.isSafeInteger(filtros.pagina * TAMANO_PAGINA)) filtros.pagina = 1
   const [{ propiedades, total }, sesion] = await Promise.all([
-    listarPropiedadesPublicas(db, barrio.id, filtros),
+    // Texto libre: búsqueda semántica (Ollama + pgvector), o por palabras si no responde.
+    rankingSemantico(db, filtros.texto).then((ranking) => listarPropiedadesPublicas(db, barrio.id, filtros, ranking)),
     sesionActual(),
   ])
   // Los favoritos son del usuario: se leen con SU cliente (RLS), no con el publico.

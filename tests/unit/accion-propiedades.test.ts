@@ -34,6 +34,10 @@ vi.mock('@/lib/supabase/cliente-admin', () => ({ crearClienteAdmin }))
 vi.mock('@/lib/almacenamiento', () => ({
   obtenerAlmacen: () => ({ borrar: (...rutas: unknown[]) => borrarMock(...rutas) }),
 }))
+// El reindexado va por RabbitMQ (src/lib/rag/solicitar.ts): aqui solo interesa
+// que la accion lo pida tras un cambio guardado.
+const solicitarIndexado = vi.fn(async () => undefined)
+vi.mock('@/lib/rag/solicitar', () => ({ solicitarIndexado }))
 vi.mock('next/navigation', () => ({ redirect }))
 vi.mock('next/cache', () => ({ revalidatePath }))
 
@@ -453,6 +457,7 @@ describe('cambiarEstado', () => {
     selectUpdateMock.mockReset().mockResolvedValue({ data: [{ id: 'prop-1' }], error: null })
     crearClienteServidor.mockReset().mockResolvedValue(clienteFalso())
     revalidatePath.mockReset()
+    solicitarIndexado.mockClear()
   })
 
   // El defecto que corrigio esta tarea: el brief original mandaba mapear
@@ -468,6 +473,7 @@ describe('cambiarEstado', () => {
 
     expect(r.error).toBe('Para publicar necesitas subir al menos una foto de la propiedad.')
     expect(updateMock).not.toHaveBeenCalled()
+    expect(solicitarIndexado).not.toHaveBeenCalled()
   })
 
   it('al publicar con fotos pero sin precio, devuelve el mensaje de precio y no llega a hacer el UPDATE', async () => {
@@ -503,6 +509,8 @@ describe('cambiarEstado', () => {
     expect(updateMock).toHaveBeenCalledWith({ estado: 'publicada' })
     expect(revalidatePath).toHaveBeenCalledWith('/panel')
     expect(revalidatePath).toHaveBeenCalledWith('/panel/propiedades/prop-1')
+    // Publicada: se pide al worker que la meta al indice semantico.
+    expect(solicitarIndexado).toHaveBeenCalledWith('prop-1')
   })
 
   // Pausar, marcar vendida o devolver a borrador no tienen requisito alguno
@@ -513,14 +521,17 @@ describe('cambiarEstado', () => {
     expect(r).toEqual({})
     expect(maybeSingleMock).not.toHaveBeenCalled()
     expect(updateMock).toHaveBeenCalledWith({ estado: 'pausada' })
+    // Pausada: el worker la saca del indice.
+    expect(solicitarIndexado).toHaveBeenCalledWith('prop-1')
   })
 
-  it('si RLS filtra todas las filas (no es el dueno) responde el error generico', async () => {
+  it('si RLS filtra todas las filas (no es el dueno) responde el error generico y no pide reindexar', async () => {
     selectUpdateMock.mockResolvedValue({ data: [], error: null })
 
     const r = await cambiarEstado('prop-1', 'pausada')
 
     expect(r.error).toBeTruthy()
+    expect(solicitarIndexado).not.toHaveBeenCalled()
   })
 
   // Red de seguridad: si el UPDATE llega a fallar con 23514 pese a la

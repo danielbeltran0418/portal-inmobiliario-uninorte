@@ -12,7 +12,10 @@
 # Fase 2: mensajería.
 #   rabbitmq  broker AMQP de las tareas en segundo plano (npm run workers las consume)
 #
-# Las fases siguientes agregan ws y ollama.
+# Fase 3: IA local.
+#   ollama    modelos de lenguaje y de embeddings (npm run ia:modelos los descarga)
+#
+# La fase siguiente agrega ws.
 #
 # Uso: npm run infra:arriba   (lee las variables de .env.docker)
 
@@ -150,6 +153,21 @@ services:
       timeout: 10s
       retries: 12
 
+  ollama:
+    image: ollama/ollama:0.40.13
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:56334:11434"
+    environment:
+      # El modelo de chat y el de embeddings caben juntos en la GPU de 8 GB: se
+      # mantienen cargados para no pagar la carga en cada mensaje.
+      OLLAMA_MAX_LOADED_MODELS: 2
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - datos-ollama:/root/.ollama
+    # Sin GPU NVIDIA, borra este bloque: Ollama corre en CPU (más lento).
+    gpus: all
+
   correo:
     image: axllent/mailpit:v1.27
     restart: unless-stopped
@@ -177,6 +195,7 @@ services:
     restart: "no"
 
 volumes:
+  datos-ollama:
   datos-rabbitmq:
   datos-db:
   config-db:

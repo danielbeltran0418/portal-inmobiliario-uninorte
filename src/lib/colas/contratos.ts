@@ -27,6 +27,8 @@ export const ESQUEMAS_TAREAS = {
   }),
   /** Envío diario de alertas de búsquedas guardadas. */
   'busquedas.notificar': z.strictObject({}),
+  /** Recalcular (o retirar) el embedding de una propiedad tras un cambio. */
+  'propiedad.indexar': z.strictObject({ propiedadId: uuid }),
 } as const
 
 export type NombreTarea = keyof typeof ESQUEMAS_TAREAS

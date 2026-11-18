@@ -4,6 +4,7 @@ import { construirSystemPrompt, DatosFichaPropiedad, lugarDeBarrio } from './pro
 import { ejecutarInferenciaIA } from './cliente';
 import { HERRAMIENTAS_IA, MensajeHistorial } from './tipos';
 import { MENSAJE_CONCURRENCIA } from './limites';
+import { recuperarContexto } from '@/lib/rag/contexto';
 
 export interface ResultadoDespacho {
   conversacionId: string;
@@ -106,7 +107,8 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
     return { conversacionId: conv.id, respuestaAgente: MENSAJE_CONCURRENCIA };
   }
 
-  // 5. Inferencia inicial de atencion con GPT-5.6 Luna
+  // 5. Inferencia inicial con el modelo local (Ollama), con RAG: politicas del
+  // portal y propiedades parecidas recuperadas a partir del mensaje del lead.
   const prop = (lead.propiedades as unknown) as {
     titulo: string;
     tipo_inmueble: string;
@@ -133,7 +135,12 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
     barrio: lugarDeBarrio(prop?.barrio),
   };
 
-  const systemPrompt = construirSystemPrompt(ficha);
+  const contexto = await recuperarContexto(admin, {
+    consulta: lead.mensaje,
+    propiedadId: lead.propiedad_id,
+    operacion: ficha.operacion,
+  });
+  const systemPrompt = construirSystemPrompt(ficha, new Date(), contexto);
   const mensajes: MensajeHistorial[] = [
     { rol: 'system', contenido: systemPrompt },
     { rol: 'user', contenido: lead.mensaje },
@@ -143,7 +150,8 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
     'Hola, he recibido tu mensaje sobre esta propiedad. Con gusto atenderé tus dudas y coordinaremos una visita.';
   let tokensEntrada = 100;
   let tokensSalida = 50;
-  let modeloUsado = 'gpt-5.6-luna';
+  // Si la inferencia falla queda la respuesta de contingencia, sin modelo.
+  let modeloUsado = 'contingencia';
   let toolCallsStr: string | null = null;
 
   try {

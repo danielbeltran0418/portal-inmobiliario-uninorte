@@ -116,6 +116,10 @@ const agregadasLocal = completar('.env.local', [
   ['SMTP_HOST', '127.0.0.1'],
   ['SMTP_PORT', '56325'],
   ['CORREO_REMITENTE', 'Portal Inmobiliario <no-responder@portal.local>'],
+  // Fase 3: IA local.
+  ['OLLAMA_URL', 'http://127.0.0.1:56334'],
+  ['OLLAMA_MODELO_CHAT', 'qwen2.5:7b'],
+  ['OLLAMA_MODELO_EMBEDDINGS', 'bge-m3'],
 ])
 for (const [ruta, nombres] of [['.env.docker', agregadasDocker], ['.env.local', agregadasLocal]]) {
   if (nombres.length > 0) console.log(`${ruta}: agregadas ${nombres.join(', ')}.`)

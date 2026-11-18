@@ -2,6 +2,7 @@ import 'server-only'
 import { procesarLeadIndividual, procesarLeadsNuevos } from '@/lib/ia/despachador'
 import { enviarAvisoCita } from '@/lib/notificaciones/citas'
 import { procesarNotificacionesBusquedas } from '@/lib/notificaciones/despachador'
+import { indexarPropiedad } from '@/lib/rag/indexar'
 import type { DatosTarea, NombreTarea, Sobre } from './contratos'
 
 /**
@@ -28,6 +29,11 @@ export const MANEJADORES: { [T in NombreTarea]: (datos: DatosTarea<T>) => Promis
   'busquedas.notificar': async () => {
     const { fallidas } = await procesarNotificacionesBusquedas()
     if (fallidas > 0) throw new Error(`${fallidas} alertas de búsqueda fallaron`)
+  },
+
+  // Idempotente: compara la huella del texto antes de recalcular.
+  'propiedad.indexar': async ({ propiedadId }) => {
+    await indexarPropiedad(propiedadId)
   },
 }
 

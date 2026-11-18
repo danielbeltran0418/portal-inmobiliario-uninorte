@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { solicitarIndexado } from '@/lib/rag/solicitar'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerCoordenadas } from '@/lib/mapa/coordenadas'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
@@ -225,6 +226,10 @@ export async function actualizarPropiedad(
       { onConflict: 'propiedad_id' },
     )
 
+  // Titulo, descripcion o rasgos pudieron cambiar: el worker reindexa si
+  // esta publicada (y no hace nada si el texto indexado es el mismo).
+  await solicitarIndexado(id)
+
   if (errorUbicacion) {
     mapearError(errorUbicacion)
     revalidatePath(`/panel/propiedades/${id}`)
@@ -320,6 +325,9 @@ export async function cambiarEstado(id: string, estadoPedido: EstadoDestino): Pr
 
   // RLS deniega filtrando filas: cero filas significa "no es tuya".
   if (!data || data.length === 0) return { error: MENSAJE_GENERICO }
+
+  // Publicar la mete al indice semantico; pausar o vender la saca.
+  await solicitarIndexado(id)
 
   revalidatePath('/panel')
   revalidatePath(`/panel/propiedades/${id}`)

@@ -46,11 +46,17 @@ export function aplicarFiltros<T>(consulta: T, filtros: Omit<FiltrosCatalogo, 'p
 
 /**
  * Publicadas de un barrio (su id) o de una ciudad (los ids de sus barrios).
+ *
+ * `ranking` (id -> similitud, de rankingSemantico en semantica.ts) cambia el
+ * texto libre de palabras clave a búsqueda semántica: en lugar del ILIKE se
+ * filtra por los ids del ranking y se ordena por similitud. Sin ranking (null),
+ * el texto se busca por palabras, como antes.
  */
 export async function listarPropiedadesPublicas(
   cliente: SupabaseClient,
   barrios: string | readonly string[],
   filtros: FiltrosCatalogo,
+  ranking: ReadonlyMap<string, number> | null = null,
 ) {
   const inicio = (filtros.pagina - 1) * TAMANO_PAGINA
   if (!Number.isSafeInteger(inicio) || inicio < 0 || !Number.isSafeInteger(inicio + TAMANO_PAGINA - 1)) {
@@ -61,6 +67,18 @@ export async function listarPropiedadesPublicas(
     .select(COLUMNAS_LISTADO, { count: 'exact' })
     .eq('estado', 'publicada')
   let consulta = typeof barrios === 'string' ? base.eq('barrio_id', barrios) : base.in('barrio_id', [...barrios])
+
+  if (ranking && filtros.texto) {
+    if (ranking.size === 0) return { propiedades: [], total: 0 }
+    // El ranking trae a lo sumo MAXIMO_RESULTADOS_SEMANTICOS ids: se traen todos
+    // los que pasan los demás filtros y se pagina aquí, en orden de similitud.
+    const { data, error } = await aplicarFiltros(consulta, { ...filtros, texto: undefined })
+      .in('id', [...ranking.keys()])
+    if (error) throw new Error('No se pudo cargar el catálogo')
+    const ordenadas = [...(data ?? [])].sort((a, b) => (ranking.get(b.id) ?? 0) - (ranking.get(a.id) ?? 0))
+    return { propiedades: ordenadas.slice(inicio, inicio + TAMANO_PAGINA), total: ordenadas.length }
+  }
+
   consulta = aplicarFiltros(consulta, filtros)
   const { data, error, count } = await consulta
     .order('actualizado_en', { ascending: false }).order('id', { ascending: false })

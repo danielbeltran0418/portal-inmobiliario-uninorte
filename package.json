@@ -23,7 +23,9 @@
     "verificar:r2": "npx tsx --env-file=.env.local --conditions=react-server scripts/verificar-r2.ts",
     "workers": "npx tsx --env-file=.env.local --conditions=react-server scripts/workers.ts",
     "programador": "npx tsx --env-file=.env.local --conditions=react-server scripts/programador.ts",
-    "test:colas": "vitest run --config vitest.colas.config.ts"
+    "test:colas": "vitest run --config vitest.colas.config.ts",
+    "ia:modelos": "docker compose --env-file .env.docker exec ollama ollama pull qwen2.5:7b && docker compose --env-file .env.docker exec ollama ollama pull bge-m3",
+    "ia:indexar": "npx tsx --env-file=.env.local --conditions=react-server scripts/indexar-ia.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1171.0",
