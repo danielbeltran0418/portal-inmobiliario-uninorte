@@ -1,5 +1,5 @@
 import { crearClientePublico } from '@/lib/supabase/cliente-publico'
-import { crearClienteAdmin } from '@/lib/supabase/cliente-admin'
+import { obtenerAlmacen } from '@/lib/almacenamiento'
 export const dynamic = 'force-dynamic'
 const cabeceras = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 
@@ -23,17 +23,26 @@ export async function GET(_peticion: Request, contexto: { params: Promise<{ id: 
   if (error) return new Response(null, { status: 503, headers: cabeceras })
   const propiedad = Array.isArray(data?.propiedades) ? data.propiedades[0] : data?.propiedades
   if (!data || propiedad?.estado !== 'publicada') return new Response(null, { status: 404, headers: cabeceras })
-  // El cliente privilegiado solo firma la ruta previamente autorizada por la lectura anónima.
-  const { data: firma, error: errorFirma } = await crearClienteAdmin().storage.from('propiedades').createSignedUrl(data.ruta_storage, SEGUNDOS_FIRMA)
+
+  // R2 firma con credenciales del servidor: solo se firma la ruta que la lectura
+  // ANÓNIMA de arriba ya autorizó (fila existente de una propiedad publicada).
   // Un objeto ausente es un 404, no un 503: 503 significa "problema temporal,
   // reintentalo", y hace que el navegador y los rastreadores insistan sobre algo
-  // que nunca va a aparecer. Solo un fallo real de Storage merece 503.
-  if (errorFirma || !firma) {
-    const noExiste = /not.?found/i.test(errorFirma?.message ?? '')
-    return new Response(null, { status: noExiste ? 404 : 503, headers: cabeceras })
+  // que nunca va a aparecer. Solo un fallo real del almacén merece 503, y
+  // también un almacén sin configurar (obtenerAlmacen lanza SIN_CONFIGURAR):
+  // por eso va dentro del try.
+  let url: string
+  try {
+    const almacen = obtenerAlmacen()
+    if (!(await almacen.existe(data.ruta_storage))) {
+      return new Response(null, { status: 404, headers: cabeceras })
+    }
+    url = await almacen.firmarLectura(data.ruta_storage, SEGUNDOS_FIRMA)
+  } catch {
+    return new Response(null, { status: 503, headers: cabeceras })
   }
   return new Response(null, {
     status: 307,
-    headers: { 'Cache-Control': CACHE_REDIRECCION, 'X-Robots-Tag': 'noindex', Location: firma.signedUrl },
+    headers: { 'Cache-Control': CACHE_REDIRECCION, 'X-Robots-Tag': 'noindex', Location: url },
   })
 }

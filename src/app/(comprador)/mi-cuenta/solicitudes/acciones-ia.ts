@@ -99,7 +99,7 @@ export async function enviarMensajeComprador(
   const { crearClienteAdmin } = await import('@/lib/supabase/cliente-admin')
   const admin = crearClienteAdmin()
 
-  // 4. Inferencia con GPT-5.6 Luna
+  // 4. Inferencia con el modelo local (Ollama), con RAG sobre el ultimo mensaje
   let respuestaTexto = 'He recibido tu mensaje. Estamos procesando tu solicitud.'
   try {
     const { construirSystemPrompt, lugarDeBarrio } = await import('@/lib/ia/prompts')
@@ -126,7 +126,15 @@ export async function enviarMensajeComprador(
       barrio: lugarDeBarrio(prop?.barrio as unknown as { nombre: string; ciudad?: string | null } | null),
     }
 
-    const systemPrompt = construirSystemPrompt(ficha)
+    // RAG: politicas del portal y propiedades parecidas a lo que pregunta. Con
+    // la sesion del comprador (RLS): solo lee fichas publicadas, como el catalogo.
+    const { recuperarContexto } = await import('@/lib/rag/contexto')
+    const contexto = await recuperarContexto(supabase, {
+      consulta: textoLimpio,
+      propiedadId: conv.propiedad_id,
+      operacion: ficha.operacion,
+    })
+    const systemPrompt = construirSystemPrompt(ficha, new Date(), contexto)
 
     // Obtener historial
     const { data: historial } = await admin
@@ -173,6 +181,15 @@ export async function enviarMensajeComprador(
   } catch (errInferencia) {
     console.warn('[IA] Error en inferencia de respuesta:', errInferencia)
   }
+
+  // Tiempo real: la bandeja del vendedor y las otras pestanas del comprador se
+  // refrescan solas. Solo ids; nunca lanza.
+  const { publicarEvento } = await import('@/lib/colas/publicador')
+  await publicarEvento({
+    tipo: 'conversacion.actualizada',
+    destinatarios: [usuario.id, conv.vendedor_id],
+    datos: { leadId: conv.lead_id, conversacionId },
+  })
 
   revalidatePath('/mi-cuenta')
   return { ok: true, respuesta: respuestaTexto }

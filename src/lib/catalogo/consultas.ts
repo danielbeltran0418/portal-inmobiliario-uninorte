@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FiltrosCatalogo } from './filtros'
 
 export const TAMANO_PAGINA = 12
+/** Tope de filas de la búsqueda híbrida, que se pagina en memoria. */
+const MAXIMO_RESULTADOS_HIBRIDOS = 300
 // La lista explícita evita que una columna nueva se exponga por accidente.
 const COLUMNAS_LISTADO = 'id,slug,barrio_id,titulo,operacion,tipo_inmueble,precio,moneda,habitaciones,banos,area_m2,estrato,parqueaderos,actualizado_en,imagenes_propiedad!inner(id,alt_text,orden)'
 
@@ -46,11 +48,17 @@ export function aplicarFiltros<T>(consulta: T, filtros: Omit<FiltrosCatalogo, 'p
 
 /**
  * Publicadas de un barrio (su id) o de una ciudad (los ids de sus barrios).
+ *
+ * `ranking` (id -> similitud, de rankingSemantico en semantica.ts) cambia el
+ * texto libre de palabras clave a búsqueda semántica: en lugar del ILIKE se
+ * filtra por los ids del ranking y se ordena por similitud. Sin ranking (null),
+ * el texto se busca por palabras, como antes.
  */
 export async function listarPropiedadesPublicas(
   cliente: SupabaseClient,
   barrios: string | readonly string[],
   filtros: FiltrosCatalogo,
+  ranking: ReadonlyMap<string, number> | null = null,
 ) {
   const inicio = (filtros.pagina - 1) * TAMANO_PAGINA
   if (!Number.isSafeInteger(inicio) || inicio < 0 || !Number.isSafeInteger(inicio + TAMANO_PAGINA - 1)) {
@@ -61,6 +69,30 @@ export async function listarPropiedadesPublicas(
     .select(COLUMNAS_LISTADO, { count: 'exact' })
     .eq('estado', 'publicada')
   let consulta = typeof barrios === 'string' ? base.eq('barrio_id', barrios) : base.in('barrio_id', [...barrios])
+
+  if (ranking && filtros.texto) {
+    // Búsqueda híbrida: lo que se parece por significado (ids del ranking)
+    // UNIDO a lo que contiene literalmente el texto (el mismo ILIKE de
+    // siempre). Así una palabra exacta o un código del título se sigue
+    // encontrando aunque la propiedad aún no esté indexada. El ILIKE usa el
+    // texto ya saneado por leerFiltros y los ids salen del ranking (uuids).
+    const ids = [...ranking.keys()]
+    const coincidencia = ids.length > 0
+      ? `${filtroTextoLibre(filtros.texto)},id.in.(${ids.join(',')})`
+      : filtroTextoLibre(filtros.texto)
+    const { data, error } = await aplicarFiltros(consulta, { ...filtros, texto: undefined })
+      .or(coincidencia)
+      .limit(MAXIMO_RESULTADOS_HIBRIDOS)
+    if (error) throw new Error('No se pudo cargar el catálogo')
+    // Primero las que traen el texto literal en el título; después, por similitud.
+    const texto = filtros.texto.toLocaleLowerCase('es')
+    const puntaje = (p: { id: string; titulo: string }) =>
+      (p.titulo.toLocaleLowerCase('es').includes(texto) ? 2 : 0) + (ranking.get(p.id) ?? 0)
+    const ordenadas = [...(data ?? [])].sort((a, b) => puntaje(b) - puntaje(a))
+    return { propiedades: ordenadas.slice(inicio, inicio + TAMANO_PAGINA), total: ordenadas.length }
+  }
+
+
   consulta = aplicarFiltros(consulta, filtros)
   const { data, error, count } = await consulta
     .order('actualizado_en', { ascending: false }).order('id', { ascending: false })

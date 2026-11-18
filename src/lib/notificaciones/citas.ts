@@ -1,5 +1,5 @@
 import 'server-only'
-import { Resend } from 'resend'
+import { correoConfigurado, enviarCorreo } from '@/lib/correo/enviar'
 import { crearClienteAdmin } from '@/lib/supabase/cliente-admin'
 import { leerRango } from '@/lib/citas/rango'
 import { formatearFechaHora } from '@/lib/fechas/formato'
@@ -83,54 +83,58 @@ export function armarCorreoCita(datos: {
 }
 
 /**
+ * Arma y envia el correo del cambio en una visita. LANZA si algo falla: la
+ * usa el worker de la cola cita.avisar, que reintenta. Sin transporte de
+ * correo configurado no envia nada y solo lo deja en el log.
+ */
+export async function enviarAvisoCita(citaId: string, evento: EventoCita, actorId: string): Promise<void> {
+  if (!correoConfigurado()) {
+    console.warn(`[citas] Sin transporte de correo: no se aviso de la visita ${citaId} (${evento}).`)
+    return
+  }
+
+  const admin = crearClienteAdmin()
+  const { data, error } = await admin
+    .from('citas')
+    .select('id, rango, comprador_id, vendedor_id, propiedades(titulo)')
+    .eq('id', citaId)
+    .single()
+  if (error || !data) throw error ?? new Error('Visita no encontrada')
+  const cita = data as unknown as FilaCita
+
+  const lado = destinatarioDe(actorId, cita)
+  const idDestino = lado === 'vendedor' ? cita.vendedor_id : cita.comprador_id
+  const idOtro = lado === 'vendedor' ? cita.comprador_id : cita.vendedor_id
+
+  const [{ data: usuario }, { data: perfiles }] = await Promise.all([
+    admin.auth.admin.getUserById(idDestino),
+    admin.from('perfiles').select('id, nombre').in('id', [idDestino, idOtro]),
+  ])
+  const correoDestino = usuario?.user?.email
+  if (!correoDestino) throw new Error(`El usuario ${idDestino} no tiene correo`)
+  const nombre = (id: string) => perfiles?.find((p) => p.id === id)?.nombre ?? 'Usuario'
+
+  const correo = armarCorreoCita({
+    evento,
+    para: correoDestino,
+    nombreDestinatario: nombre(idDestino),
+    nombreOtraParte: nombre(idOtro),
+    titulo: cita.propiedades?.titulo ?? 'tu propiedad',
+    inicio: leerRango(cita.rango).inicio,
+  })
+
+  await enviarCorreo({ para: correo.para, asunto: correo.asunto, texto: correo.texto, html: correo.html })
+}
+
+/**
  * Avisa por correo del cambio en una visita. NUNCA lanza: la visita ya quedo
  * reservada, movida o cancelada en la base, y un fallo de correo no puede
- * deshacerlo ni mostrarse como error al usuario. Sin RESEND_API_KEY o
- * RESEND_FROM se limita a dejar constancia en el log.
+ * deshacerlo ni mostrarse como error al usuario. Es el respaldo en linea
+ * cuando RabbitMQ no esta disponible (ver src/lib/colas/publicador.ts).
  */
 export async function avisarCita(citaId: string, evento: EventoCita, actorId: string): Promise<void> {
   try {
-    const apiKey = process.env.RESEND_API_KEY
-    const from = process.env.RESEND_FROM
-    if (!apiKey || !from) {
-      console.warn(`[citas] Sin RESEND_API_KEY/RESEND_FROM: no se aviso de la visita ${citaId} (${evento}).`)
-      return
-    }
-
-    const admin = crearClienteAdmin()
-    const { data, error } = await admin
-      .from('citas')
-      .select('id, rango, comprador_id, vendedor_id, propiedades(titulo)')
-      .eq('id', citaId)
-      .single()
-    if (error || !data) throw error ?? new Error('Visita no encontrada')
-    const cita = data as unknown as FilaCita
-
-    const lado = destinatarioDe(actorId, cita)
-    const idDestino = lado === 'vendedor' ? cita.vendedor_id : cita.comprador_id
-    const idOtro = lado === 'vendedor' ? cita.comprador_id : cita.vendedor_id
-
-    const [{ data: usuario }, { data: perfiles }] = await Promise.all([
-      admin.auth.admin.getUserById(idDestino),
-      admin.from('perfiles').select('id, nombre').in('id', [idDestino, idOtro]),
-    ])
-    const correoDestino = usuario?.user?.email
-    if (!correoDestino) throw new Error(`El usuario ${idDestino} no tiene correo`)
-    const nombre = (id: string) => perfiles?.find((p) => p.id === id)?.nombre ?? 'Usuario'
-
-    const correo = armarCorreoCita({
-      evento,
-      para: correoDestino,
-      nombreDestinatario: nombre(idDestino),
-      nombreOtraParte: nombre(idOtro),
-      titulo: cita.propiedades?.titulo ?? 'tu propiedad',
-      inicio: leerRango(cita.rango).inicio,
-    })
-
-    const { error: errorEnvio } = await new Resend(apiKey).emails.send({
-      from, to: [correo.para], subject: correo.asunto, text: correo.texto, html: correo.html,
-    })
-    if (errorEnvio) throw new Error(errorEnvio.message)
+    await enviarAvisoCita(citaId, evento, actorId)
   } catch (err) {
     console.error(`[citas] No se pudo avisar de la visita ${citaId} (${evento}):`,
       err instanceof Error ? err.message : err)

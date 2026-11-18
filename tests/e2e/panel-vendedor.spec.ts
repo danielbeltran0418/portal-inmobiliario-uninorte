@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
 import { entrar, CUENTAS } from './ayudantes-sesion'
+import { r2Configurado } from './ayudantes-infra'
 
 const VENDEDOR = CUENTAS[1] // vendedor@portal.com, ver ayudantes-sesion.ts
 
@@ -31,6 +32,8 @@ async function enviarYEsperar(page: import('@playwright/test').Page, boton: stri
 }
 
 test('crear, completar, publicar y pausar una propiedad desde el panel', async ({ page }) => {
+  // Sube una foto de verdad por la interfaz: va a Cloudflare R2 (docs/R2.md).
+  test.skip(!r2Configurado(), 'Requiere R2 configurado en .env.local: la subida de la foto va a Cloudflare R2')
   const titulo = `Casa E2E panel vendedor ${Date.now()}`
 
   // 1. Entrar como vendedor.

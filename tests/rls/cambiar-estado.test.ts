@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteAdmin, rutaImagenPropia, sesionVendedor } from './ayudantes'
+// La cadena de imports llega a src/lib/almacenamiento, marcado con 'server-only'.
+vi.mock('server-only', () => ({}))
 
 // cambiarEstado() depende de crearClienteServidor() (cookies() de
 // next/headers, solo resuelve dentro de una peticion real de Next). Se

@@ -30,14 +30,13 @@ export interface RespuestaInferencia {
   tool_calls: LlamadaHerramienta[];
   tokens: TokensConsumidos;
   modeloUtilizado: string;
-  proveedor: 'openai' | 'gemini';
+  proveedor: 'ollama';
 }
 
 export interface OpcionesInferencia {
   model?: string;
   temperature?: number;
   timeoutMs?: number;
-  geminiModel?: string;
   /** Tope de tokens de la respuesta. Ver MAX_TOKENS_RESPUESTA_DEFAULT en cliente.ts. */
   maxTokens?: number;
 }

@@ -1,20 +1,23 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteAdmin, sesionVendedor } from './ayudantes'
-import { BUCKET_PROPIEDADES } from '@/lib/imagenes/firmar'
+import { crearAlmacenMemoria, type AlmacenMemoria } from '@/lib/almacenamiento/memoria'
+import { establecerAlmacenParaPruebas } from '@/lib/almacenamiento'
 
 // eliminarPropiedad() depende de crearClienteServidor() (cookies() de
 // next/headers) y de crearClienteAdmin() (import 'server-only', que revienta
 // bajo Node/Vitest sin la condicion "react-server" de Next -- ver el
-// comentario de tests/unit/accion-propiedades.test.ts). Se sustituyen ambos
-// por clientes reales apuntando a la pila local de Supabase: el de vendedor
-// cambia de sesion segun la prueba (igual que imagenes-firmadas.test.ts), y
-// el admin es SIEMPRE el service_role real de ayudantes.ts -- exactamente el
-// que usaria produccion, solo que sin pasar por 'server-only'. Lo que se
-// ejercita es el codigo REAL de drenarLimpieza() contra Storage de verdad,
-// no una reescritura suya.
+// comentario de tests/unit/accion-propiedades.test.ts). Se sustituyen ambos:
+// el de vendedor cambia de sesion segun la prueba, y el admin es SIEMPRE el
+// service_role real de ayudantes.ts. Los objetos de las fotos viven en el
+// almacen (R2 en produccion): aqui se inyecta el almacen en memoria, que
+// valida rutas igual que R2. Lo que se ejercita es el codigo REAL de
+// drenarLimpieza() contra ese almacen, no una reescritura suya.
 let clienteActual: SupabaseClient
+let almacen: AlmacenMemoria
 
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/cliente-servidor', () => ({
   crearClienteServidor: async () => clienteActual,
 }))
@@ -24,6 +27,14 @@ vi.mock('@/lib/supabase/cliente-admin', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 const { eliminarPropiedad } = await import('@/app/(vendedor)/panel/propiedades/acciones')
+
+beforeEach(() => {
+  almacen = crearAlmacenMemoria()
+  establecerAlmacenParaPruebas(almacen)
+})
+afterAll(() => {
+  establecerAlmacenParaPruebas(null)
+})
 
 async function crearBorrador(cliente: SupabaseClient, vendedorId: string) {
   const { data, error } = await cliente
@@ -43,19 +54,17 @@ async function crearBorrador(cliente: SupabaseClient, vendedorId: string) {
   return data!.id as string
 }
 
-async function objetoExisteEnBucket(ruta: string): Promise<boolean> {
-  const partes = ruta.split('/')
-  const nombre = partes.pop()!
-  const carpeta = partes.join('/')
-  const { data } = await clienteAdmin().storage.from(BUCKET_PROPIEDADES).list(carpeta)
-  return (data ?? []).some((o) => o.name === nombre)
+async function filasEnCola(ruta: string): Promise<{ id: number }[]> {
+  const { data } = await clienteAdmin()
+    .from('limpieza_almacenamiento').select('id').eq('ruta', ruta)
+  return data ?? []
 }
 
-describe('eliminarPropiedad: drena la cola de limpieza de Storage de verdad', () => {
+describe('eliminarPropiedad: drena la cola de limpieza del almacen de verdad', () => {
   beforeAll(async () => {
     await clienteAdmin().from('limpieza_almacenamiento').delete().neq('id', 0)
   })
-  it('borra la propiedad, y el archivo real deja de existir en el bucket (no solo la fila)', async () => {
+  it('borra la propiedad, y el objeto deja de estar en el almacen (no solo la fila)', async () => {
     const cliente = await sesionVendedor()
     clienteActual = cliente
     const { data: usuario } = await cliente.auth.getUser()
@@ -63,14 +72,9 @@ describe('eliminarPropiedad: drena la cola de limpieza de Storage de verdad', ()
 
     const propiedadId = await crearBorrador(cliente, vendedorId)
 
-    // <vendedor>/<propiedad>/: desde 20261007000100 la base lo exige al insertar la fila.
-    const ruta = `${vendedorId}/${propiedadId}/eliminar-prueba-${Date.now()}.webp`
-    const { error: errorSubida } = await clienteAdmin().storage
-      .from(BUCKET_PROPIEDADES)
-      .upload(ruta, new TextEncoder().encode('contenido real de prueba'), {
-        contentType: 'image/webp',
-      })
-    expect(errorSubida).toBeNull()
+    // <vendedor>/<propiedad>/<uuid>.webp: la forma que exige el almacen y la base.
+    const ruta = `${vendedorId}/${propiedadId}/${randomUUID()}.webp`
+    await almacen.subir(ruta, new TextEncoder().encode('contenido real de prueba'), 'image/webp')
 
     const { error: errorImagen } = await cliente.from('imagenes_propiedad').insert({
       propiedad_id: propiedadId,
@@ -79,9 +83,9 @@ describe('eliminarPropiedad: drena la cola de limpieza de Storage de verdad', ()
     })
     expect(errorImagen).toBeNull()
 
-    // Control positivo antes de borrar: el archivo esta de verdad en el
-    // bucket. Sin esto, "ya no esta" podria ser porque nunca llego a subirse.
-    expect(await objetoExisteEnBucket(ruta)).toBe(true)
+    // Control positivo antes de borrar: el objeto esta de verdad en el almacen.
+    // Sin esto, "ya no esta" podria ser porque nunca llego a subirse.
+    expect(almacen.objetos.has(ruta)).toBe(true)
 
     const r = await eliminarPropiedad(propiedadId)
     expect(r).toEqual({})
@@ -96,14 +100,46 @@ describe('eliminarPropiedad: drena la cola de limpieza de Storage de verdad', ()
       .from('imagenes_propiedad').select('id').eq('propiedad_id', propiedadId)
     expect(imagenEnBase ?? []).toHaveLength(0)
 
-    // El punto entero de la cola: el archivo real ya no esta en Storage.
-    expect(await objetoExisteEnBucket(ruta)).toBe(false)
+    // El punto entero de la cola: el objeto ya no esta en el almacen.
+    expect(almacen.objetos.has(ruta)).toBe(false)
 
     // Y la cola ya no tiene la ruta pendiente: drenarLimpieza() la quito
-    // despues de confirmar el borrado en Storage.
-    const { data: enCola } = await clienteAdmin()
-      .from('limpieza_almacenamiento').select('id').eq('ruta', ruta)
-    expect(enCola ?? []).toHaveLength(0)
+    // despues de confirmar el borrado en el almacen.
+    expect(await filasEnCola(ruta)).toHaveLength(0)
+  })
+
+  it('si el almacen no confirma el borrado, la ruta se queda en la cola; el siguiente drenado la completa', async () => {
+    const cliente = await sesionVendedor()
+    clienteActual = cliente
+    const { data: usuario } = await cliente.auth.getUser()
+    const vendedorId = usuario.user!.id
+
+    const propiedadId = await crearBorrador(cliente, vendedorId)
+    const ruta = `${vendedorId}/${propiedadId}/${randomUUID()}.webp`
+    await almacen.subir(ruta, new Uint8Array([1, 2, 3]), 'image/webp')
+    const { error: errorImagen } = await cliente.from('imagenes_propiedad').insert({
+      propiedad_id: propiedadId,
+      ruta_storage: ruta,
+      alt_text: 'Fachada de la casa con almacen caido',
+    })
+    expect(errorImagen).toBeNull()
+
+    // Almacen cuya peticion de borrado falla entera: devuelve [] (ninguna ruta confirmada).
+    establecerAlmacenParaPruebas({ ...almacen, borrar: async () => [] })
+    const r = await eliminarPropiedad(propiedadId)
+
+    // La propiedad si se borra: el fallo es del almacen, no de la base.
+    expect(r).toEqual({})
+    expect(almacen.objetos.has(ruta)).toBe(true)
+    expect(await filasEnCola(ruta)).toHaveLength(1)
+
+    // Caso positivo en la misma prueba: con el almacen sano, el siguiente
+    // borrado drena la cola y se lleva el objeto y la fila pendiente.
+    establecerAlmacenParaPruebas(almacen)
+    const otra = await crearBorrador(cliente, vendedorId)
+    expect(await eliminarPropiedad(otra)).toEqual({})
+    expect(almacen.objetos.has(ruta)).toBe(false)
+    expect(await filasEnCola(ruta)).toHaveLength(0)
   })
 })
 
