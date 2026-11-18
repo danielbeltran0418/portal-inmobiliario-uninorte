@@ -4,9 +4,11 @@
 //
 // No sobrescribe archivos existentes: para regenerar, bórralos primero
 // (y luego `npm run infra:reiniciar`, porque la contraseña queda guardada en el volumen de la BD).
+// Si ya existen, solo les agrega las variables de las fases nuevas que les falten
+// (RabbitMQ, SMTP local), sin tocar las que ya están.
 // Nunca imprime los secretos.
 import { createHmac, randomBytes } from 'node:crypto'
-import { existsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const API_URL = 'http://127.0.0.1:56321'
 const SITIO_URL = 'http://127.0.0.1:3000'
@@ -43,6 +45,26 @@ if (existsSync('.env.docker') !== existsSync('.env.local')) {
       'sus secretos deben coincidir.',
   )
   process.exit(1)
+}
+
+function leerVariables(ruta) {
+  if (!existsSync(ruta)) return new Map()
+  const pares = readFileSync(ruta, 'utf8')
+    .split(/\r?\n/)
+    .filter((linea) => /^[A-Z0-9_]+=/.test(linea))
+    .map((linea) => [linea.slice(0, linea.indexOf('=')), linea.slice(linea.indexOf('=') + 1)])
+  return new Map(pares)
+}
+
+/** Agrega al final de `ruta` las variables que no tenga. Devuelve sus nombres. */
+function completar(ruta, variables) {
+  const existentes = leerVariables(ruta)
+  const faltan = variables.filter(([nombre]) => !existentes.has(nombre))
+  if (faltan.length === 0) return []
+  const bloque = ['', '# Agregado por scripts/generar-entorno-local.mjs (fases nuevas).',
+    ...faltan.map(([nombre, valor]) => `${nombre}=${valor}`), ''].join('\n')
+  appendFileSync(ruta, bloque, 'utf8')
+  return faltan.map(([nombre]) => nombre)
 }
 
 const contrasenaPostgres = randomBytes(24).toString('hex')
@@ -84,3 +106,17 @@ escribirSiNoExiste(
     '',
   ].join('\n'),
 )
+
+// Fase 2 (RabbitMQ y correo local). La contraseña del broker sale de .env.docker si
+// ya estaba, para que las dos copias coincidan.
+const contrasenaRabbit = leerVariables('.env.docker').get('RABBITMQ_PASSWORD') || randomBytes(24).toString('hex')
+const agregadasDocker = completar('.env.docker', [['RABBITMQ_PASSWORD', contrasenaRabbit]])
+const agregadasLocal = completar('.env.local', [
+  ['RABBITMQ_URL', `amqp://portal:${contrasenaRabbit}@127.0.0.1:56372`],
+  ['SMTP_HOST', '127.0.0.1'],
+  ['SMTP_PORT', '56325'],
+  ['CORREO_REMITENTE', 'Portal Inmobiliario <no-responder@portal.local>'],
+])
+for (const [ruta, nombres] of [['.env.docker', agregadasDocker], ['.env.local', agregadasLocal]]) {
+  if (nombres.length > 0) console.log(`${ruta}: agregadas ${nombres.join(', ')}.`)
+}

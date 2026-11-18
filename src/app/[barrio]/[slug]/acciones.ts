@@ -8,6 +8,7 @@ import {
   MENSAJE_LEAD_NO_PUBLICADA, MENSAJE_LEAD_PROPIA, MENSAJE_LEAD_LIMITE,
 } from '@/lib/errores/mapear'
 import { procesarLeadIndividual } from '@/lib/ia/despachador'
+import { encolarOEjecutar } from '@/lib/colas/publicador'
 
 export interface EstadoLead {
   error?: string
@@ -42,12 +43,13 @@ export async function enviarLead(_previo: EstadoLead, formData: FormData): Promi
     if (!leadId) return { enviado: true }
 
     // El comprador pasa directo al chat con el asistente: no espera a que el
-    // vendedor acepte. La conversacion se abre ANTES de redirigir para que el
-    // chat no llegue vacio; si la IA falla, el chat igual existe (respuesta de
-    // contingencia) o la pagina pide recargar. El asistente acepta el lead por
-    // su cuenta al agendar la visita (src/lib/ia/agendamiento.ts).
+    // vendedor acepte. La conversacion la abre un worker (cola lead.atender):
+    // la inferencia del modelo local puede tardar y no debe bloquear esta
+    // accion. Mientras tanto la pagina del chat avisa que se esta preparando.
+    // Sin broker se ejecuta en linea, como antes. El asistente acepta el lead
+    // por su cuenta al agendar la visita (src/lib/ia/agendamiento.ts).
     try {
-      await procesarLeadIndividual(leadId)
+      await encolarOEjecutar('lead.atender', { leadId }, () => procesarLeadIndividual(leadId))
     } catch (err) {
       console.error('Error al despachar atencion automatica de lead:', err)
     }
@@ -107,9 +109,10 @@ export async function iniciarChatAgendamiento(
     leadId = data as string
   }
 
-  // Idempotente: si la conversacion ya existe no hace nada.
+  // Idempotente: si la conversacion ya existe no hace nada. Va por la cola
+  // lead.atender (en linea si el broker no esta disponible).
   try {
-    await procesarLeadIndividual(leadId)
+    await encolarOEjecutar('lead.atender', { leadId }, () => procesarLeadIndividual(leadId))
   } catch (err) {
     console.error('No se pudo abrir la conversacion con el asistente:', err)
   }

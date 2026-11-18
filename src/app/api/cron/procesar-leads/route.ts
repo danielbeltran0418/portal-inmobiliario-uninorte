@@ -1,12 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { procesarLeadsNuevos } from '@/lib/ia/despachador';
-import { cronAutorizado } from '@/lib/seguridad/secreto-cron';
+import { NextRequest } from 'next/server'
+import { dispararTarea } from '@/lib/colas/disparo-http'
 
+/** Encola el barrido de leads nuevos (lo procesa el worker de leads.barrer). */
 export async function GET(req: NextRequest) {
-  if (!cronAutorizado(req.headers.get('authorization'), process.env.CRON_SECRET)) {
-    return new NextResponse('Unauthorized', { status: 401 });
-  }
-
-  const procesados = await procesarLeadsNuevos();
-  return NextResponse.json({ ok: true, procesados });
+  return dispararTarea(req.headers.get('authorization'), 'leads.barrer')
 }

@@ -67,9 +67,14 @@ export async function aprobarCitaPropuesta(
     return { ok: false, error: mensajeDeErrorCita(errReserva) }
   }
 
-  // Aviso por correo al comprador: es el vendedor quien la confirma.
-  const { avisarCita } = await import('@/lib/notificaciones/citas')
-  await avisarCita(citaId as string, 'reservada', usuario.id)
+  // Aviso por correo al comprador: es el vendedor quien la confirma. Lo envia
+  // el worker de cita.avisar (en linea si el broker no esta disponible).
+  const [{ avisarCita }, { encolarOEjecutar }] = await Promise.all([
+    import('@/lib/notificaciones/citas'),
+    import('@/lib/colas/publicador'),
+  ])
+  await encolarOEjecutar('cita.avisar', { citaId: citaId as string, evento: 'reservada', actorId: usuario.id },
+    () => avisarCita(citaId as string, 'reservada', usuario.id))
 
   // Marca estado_conversacion = 'cita_confirmada'
   await admin

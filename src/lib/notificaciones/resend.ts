@@ -1,5 +1,5 @@
 import 'server-only';
-import { Resend } from 'resend';
+import { enviarCorreo } from '@/lib/correo/enviar';
 import { urlPublica } from '@/lib/catalogo/seo';
 import type { PropiedadCoincidente } from './busquedas';
 
@@ -77,22 +77,12 @@ function armarHtml(datos: DatosDigestBusqueda, urlBaja: string): string {
 }
 
 export async function enviarDigestBusqueda(datos: DatosDigestBusqueda): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) throw new Error('RESEND_API_KEY es obligatoria para enviar notificaciones');
-
-  const from = process.env.RESEND_FROM;
-  if (!from) throw new Error('RESEND_FROM es obligatoria para enviar notificaciones');
-
   const urlBaja = urlPublica(`/notificaciones/baja?token=${datos.tokenBaja}`);
-  const resend = new Resend(apiKey);
-
-  const { error } = await resend.emails.send({
-    from,
-    to: [datos.destinatarioEmail],
-    subject: `Nuevas propiedades para "${datos.nombreBusqueda}"`,
+  // SMTP (Mailpit en local) o Resend, segun el entorno: ver src/lib/correo/enviar.ts.
+  await enviarCorreo({
+    para: datos.destinatarioEmail,
+    asunto: `Nuevas propiedades para "${datos.nombreBusqueda}"`,
     html: armarHtml(datos, urlBaja),
-    text: armarTexto(datos, urlBaja),
+    texto: armarTexto(datos, urlBaja),
   });
-
-  if (error) throw new Error(`Fallo el envio de Resend: ${error.message}`);
 }

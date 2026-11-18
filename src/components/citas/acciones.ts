@@ -20,22 +20,29 @@ function revalidarVistasDeCitas() {
 type ClienteServidor = Awaited<ReturnType<typeof crearClienteServidor>>
 
 /**
- * El correo a la otra parte sale despues de responder (after): la visita ya
- * quedo hecha en la base y el usuario no tiene por que esperar a Resend.
- * Fuera de una peticion de Next (pruebas) after() lanza, y se envia sin mas.
+ * El correo a la otra parte lo envia un worker (cola cita.avisar), que
+ * reintenta si el correo falla. Se encola despues de responder (after): la
+ * visita ya quedo hecha en la base y el usuario no espera ni al broker. Sin
+ * broker se envia en linea con avisarCita(), que nunca lanza. Fuera de una
+ * peticion de Next (pruebas) after() lanza, y se encola sin mas.
  *
  * Import dinamico: este modulo lo importan componentes cliente
- * (acciones-cita.tsx), y el de correo declara server-only.
+ * (acciones-cita.tsx), y los de correo y colas declaran server-only.
  */
 async function avisarDespues(supabase: ClienteServidor, citaId: string, evento: EventoCita) {
   const { data } = await supabase.auth.getUser()
   const actor = data.user?.id
   if (!actor) return
-  const { avisarCita } = await import('@/lib/notificaciones/citas')
+  const [{ avisarCita }, { encolarOEjecutar }] = await Promise.all([
+    import('@/lib/notificaciones/citas'),
+    import('@/lib/colas/publicador'),
+  ])
+  const avisar = () => encolarOEjecutar('cita.avisar', { citaId, evento, actorId: actor },
+    () => avisarCita(citaId, evento, actor)).then(() => undefined)
   try {
-    after(() => avisarCita(citaId, evento, actor))
+    after(avisar)
   } catch {
-    void avisarCita(citaId, evento, actor)
+    void avisar()
   }
 }
 

@@ -1,82 +1,50 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NextRequest } from 'next/server'
 
-vi.mock('server-only', () => ({}));
+vi.mock('server-only', () => ({}))
 
-const { procesarMock } = vi.hoisted(() => ({
-  procesarMock: vi.fn().mockResolvedValue({ procesadas: 2, enviadas: 2, fallidas: 0 }),
-}));
+// Las rutas de cron ya no hacen el trabajo: lo encolan para los workers.
+const { publicarTarea } = vi.hoisted(() => ({ publicarTarea: vi.fn() }))
+vi.mock('@/lib/colas/publicador', async () => {
+  class ErrorCola extends Error {
+    constructor(readonly codigo: string, mensaje: string) { super(mensaje) }
+  }
+  return { publicarTarea, ErrorCola }
+})
 
-vi.mock('@/lib/notificaciones/despachador', () => ({
-  procesarNotificacionesBusquedas: procesarMock,
-}));
+const { GET: getBusquedas } = await import('@/app/api/cron/notificar-busquedas/route')
+const { GET: getLeads } = await import('@/app/api/cron/procesar-leads/route')
 
-import { GET } from '@/app/api/cron/notificar-busquedas/route';
-import { NextRequest } from 'next/server';
+const RUTAS = [
+  { nombre: 'notificar-busquedas', GET: getBusquedas, tarea: 'busquedas.notificar' },
+  { nombre: 'procesar-leads', GET: getLeads, tarea: 'leads.barrer' },
+] as const
 
-describe('Route Handler del cron diario de notificaciones de busquedas', () => {
+const peticion = (ruta: string, token?: string) =>
+  new NextRequest(`http://localhost:3000/api/cron/${ruta}`, token ? { headers: { authorization: `Bearer ${token}` } } : {})
+
+describe.each(RUTAS)('ruta /api/cron/$nombre', ({ nombre, GET, tarea }) => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.CRON_SECRET = 'secreto-cron-test';
-    process.env.RESEND_FROM = 'Portal Inmobiliario <alertas@tu-dominio.com>';
-  });
+    vi.clearAllMocks()
+    process.env.CRON_SECRET = 'secreto-cron-test'
+    publicarTarea.mockImplementation(async (_t: string, _d: unknown, { id }: { id: string }) => id)
+  })
 
-  it('rechaza peticiones sin cabecera o con token incorrecto con 401', async () => {
-    process.env.RESEND_API_KEY = 'clave-de-prueba';
-    const reqSinToken = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas');
-    const resSin = await GET(reqSinToken);
-    expect(resSin.status).toBe(401);
+  it('rechaza sin token o con token incorrecto (401) y no encola; con el token correcto encola (202)', async () => {
+    expect((await GET(peticion(nombre))).status).toBe(401)
+    expect((await GET(peticion(nombre, 'token-falso'))).status).toBe(401)
+    expect(publicarTarea).not.toHaveBeenCalled()
 
-    const reqTokenInvalido = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas', {
-      headers: { authorization: 'Bearer token-falso' },
-    });
-    const resInv = await GET(reqTokenInvalido);
-    expect(resInv.status).toBe(401);
-  });
+    const res = await GET(peticion(nombre, 'secreto-cron-test'))
+    expect(res.status).toBe(202)
+    expect(publicarTarea).toHaveBeenCalledTimes(1)
+    expect(publicarTarea).toHaveBeenCalledWith(tarea, {}, { id: expect.stringMatching(new RegExp(`^${tarea}:http:`)) })
+    expect(await res.json()).toEqual({ ok: true, encolada: expect.stringMatching(new RegExp(`^${tarea}:http:`)) })
+  })
 
-  it('ejecuta procesarNotificacionesBusquedas con token valido y retorna 200', async () => {
-    process.env.RESEND_API_KEY = 'clave-de-prueba';
-    const req = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas', {
-      headers: { authorization: 'Bearer secreto-cron-test' },
-    });
-
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json).toEqual({ ok: true, procesadas: 2, enviadas: 2, fallidas: 0 });
-    expect(procesarMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('responde 500 sin procesar nada si RESEND_API_KEY no esta configurada', async () => {
-    delete process.env.RESEND_API_KEY;
-    const req = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas', {
-      headers: { authorization: 'Bearer secreto-cron-test' },
-    });
-
-    const res = await GET(req);
-    expect(res.status).toBe(500);
-    expect(procesarMock).not.toHaveBeenCalled();
-  });
-
-  it('responde 500 sin procesar nada si RESEND_FROM no esta configurada', async () => {
-    process.env.RESEND_API_KEY = 'clave-de-prueba';
-    delete process.env.RESEND_FROM;
-    const req = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas', {
-      headers: { authorization: 'Bearer secreto-cron-test' },
-    });
-
-    const res = await GET(req);
-    expect(res.status).toBe(500);
-    expect(procesarMock).not.toHaveBeenCalled();
-  });
-
-  it('responde 500 si procesarNotificacionesBusquedas lanza un error inesperado', async () => {
-    process.env.RESEND_API_KEY = 'clave-de-prueba';
-    procesarMock.mockRejectedValueOnce(new Error('fallo critico en la consulta'));
-    const req = new NextRequest('http://localhost:3000/api/cron/notificar-busquedas', {
-      headers: { authorization: 'Bearer secreto-cron-test' },
-    });
-
-    const res = await GET(req);
-    expect(res.status).toBe(500);
-  });
-});
+  it('responde 503 si el broker no esta disponible', async () => {
+    publicarTarea.mockRejectedValueOnce(new Error('ECONNREFUSED'))
+    const res = await GET(peticion(nombre, 'secreto-cron-test'))
+    expect(res.status).toBe(503)
+  })
+})

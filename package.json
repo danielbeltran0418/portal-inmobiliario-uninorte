@@ -20,17 +20,22 @@
     "infra:reiniciar": "docker compose --env-file .env.docker down -v && docker compose --env-file .env.docker up -d",
     "infra:migrar": "docker compose --env-file .env.docker run --rm migrador",
     "infra:logs": "docker compose --env-file .env.docker logs -f",
-    "verificar:r2": "npx tsx --env-file=.env.local --conditions=react-server scripts/verificar-r2.ts"
+    "verificar:r2": "npx tsx --env-file=.env.local --conditions=react-server scripts/verificar-r2.ts",
+    "workers": "npx tsx --env-file=.env.local --conditions=react-server scripts/workers.ts",
+    "programador": "npx tsx --env-file=.env.local --conditions=react-server scripts/programador.ts",
+    "test:colas": "vitest run --config vitest.colas.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1171.0",
     "@aws-sdk/s3-request-presigner": "3.1171.0",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "^2.112.4",
+    "amqplib": "2.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.49.0",
     "next": "16.3.8",
+    "nodemailer": "10.4.0",
     "radix-ui": "^1.6.7",
     "react": "19.2.8",
     "react-dom": "19.2.8",
