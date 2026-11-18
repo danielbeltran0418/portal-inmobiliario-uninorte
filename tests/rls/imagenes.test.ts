@@ -6,15 +6,12 @@ const B = { correo: 'img-vendedor-b@prueba.test', password: 'ClaveDePrueba123!' 
 const MODERADOR = { correo: 'img-super-admin@prueba.test', password: 'ClaveDePrueba123!' }
 let idPublicada = ''
 let idBorrador = ''
-let idVendedorA = ''
 let idVendedorB = ''
-let rutaObjetoPrueba = ''
 
 describe('imagenes de propiedad', () => {
   beforeAll(async () => {
     const idA = await crearUsuarioDePrueba({ ...A, rol: 'vendedor' })
     idVendedorB = await crearUsuarioDePrueba({ ...B, rol: 'vendedor' })
-    idVendedorA = idA
     const admin = clienteAdmin()
     const { data: barrio } = await admin.from('barrios').select('id').eq('slug', 'riomar').single()
     const base = {
@@ -46,18 +43,6 @@ describe('imagenes de propiedad', () => {
       .insert({ ...base, slug: 'casa-riomar-borrador', titulo: 'Casa en borrador', estado: 'borrador' })
       .select('id').single()
     idBorrador = b!.id
-  })
-
-  beforeAll(async () => {
-    // Objeto real en el bucket, dentro de la carpeta del vendedor A, para
-    // probar el listado restringido por RLS y la lectura por URL publica.
-    rutaObjetoPrueba = `${idVendedorA}/prueba.webp`
-    const { error } = await clienteAdmin().storage.from('propiedades')
-      .upload(rutaObjetoPrueba, Buffer.from('contenido de prueba para storage'), {
-        contentType: 'image/webp',
-        upsert: true,
-      })
-    if (error) throw error
   })
 
   it('rechaza una imagen sin alt_text', async () => {
@@ -101,27 +86,6 @@ describe('imagenes de propiedad', () => {
     const { error } = await cliente.from('imagenes_propiedad')
       .insert({ propiedad_id: idPublicada, ruta_storage: 'x/4.webp', alt_text: 'Intruso', orden: 9 })
     expect(error?.code).toBe('42501')
-  })
-
-  it('el vendedor dueno SI puede listar su propia carpeta en el bucket', async () => {
-    // Control positivo para las dos pruebas de listado de abajo: el dueno
-    // real de la carpeta debe poder listarla.
-    const cliente = await clienteComo(A.correo, A.password)
-    const { data, error } = await cliente.storage.from('propiedades').list(idVendedorA)
-    expect(error).toBeNull()
-    expect(data).toHaveLength(1)
-    expect(data![0].name).toBe('prueba.webp')
-  })
-
-  it('el anonimo NO puede listar el bucket de propiedades', async () => {
-    // Sin la politica de anon, el rol anonimo no tiene ninguna politica de
-    // SELECT aplicable sobre storage.objects: el listado siempre devuelve
-    // cero filas, tanto para la carpeta del vendedor A como para la raiz.
-    const { data: listadoCarpeta } = await clienteAnonimo().storage.from('propiedades').list(idVendedorA)
-    expect(listadoCarpeta ?? []).toHaveLength(0)
-
-    const { data: listadoRaiz } = await clienteAnonimo().storage.from('propiedades').list()
-    expect(listadoRaiz ?? []).toHaveLength(0)
   })
 
   // Nadie probaba que un vendedor no pueda sacar una imagen suya HACIA FUERA:
@@ -348,22 +312,5 @@ describe('imagenes de propiedad', () => {
       await admin.from('imagenes_propiedad').delete().eq('id', id)
     })
 
-    it('el super_admin lista el bucket entero; el vendedor B solo su carpeta', async () => {
-      // Borrar la fila y dejar el archivo en un bucket public=true seria una
-      // moderacion aparente: el objeto sigue descargable por su URL. Por eso
-      // el super_admin tiene politica sobre storage.objects.
-      const moderador = await clienteComo(MODERADOR.correo, MODERADOR.password)
-      const { data: comoAdmin, error } = await moderador.storage
-        .from('propiedades').list(idVendedorA)
-      expect(error).toBeNull()
-      expect(comoAdmin).toHaveLength(1)
-      expect(comoAdmin![0].name).toBe('prueba.webp')
-
-      // Control negativo: el vendedor B no ve la carpeta del vendedor A.
-      const vendedorB = await clienteComo(B.correo, B.password)
-      const { data: comoVendedor } = await vendedorB.storage
-        .from('propiedades').list(idVendedorA)
-      expect(comoVendedor ?? []).toHaveLength(0)
-    })
   })
 })

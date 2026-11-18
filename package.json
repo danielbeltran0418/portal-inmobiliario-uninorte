@@ -12,16 +12,19 @@
     "test:e2e": "playwright test",
     "verificar:render": "node scripts/verificar-render-dinamico.mjs",
     "limpiar:usuarios": "npx tsx tests/rls/limpiar-usuarios.ts",
-    "sembrar:publicaciones": "npx tsx scripts/sembrar-publicaciones-prueba.ts",
+    "sembrar:publicaciones": "npx tsx --env-file=.env.local --conditions=react-server scripts/sembrar-publicaciones-prueba.ts",
     "verificar:mapa": "node scripts/verificar-mapa.mjs",
     "entorno:generar": "node scripts/generar-entorno-local.mjs",
     "infra:arriba": "docker compose --env-file .env.docker up -d",
     "infra:abajo": "docker compose --env-file .env.docker down",
     "infra:reiniciar": "docker compose --env-file .env.docker down -v && docker compose --env-file .env.docker up -d",
     "infra:migrar": "docker compose --env-file .env.docker run --rm migrador",
-    "infra:logs": "docker compose --env-file .env.docker logs -f"
+    "infra:logs": "docker compose --env-file .env.docker logs -f",
+    "verificar:r2": "npx tsx --env-file=.env.local --conditions=react-server scripts/verificar-r2.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1171.0",
+    "@aws-sdk/s3-request-presigner": "3.1171.0",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "^2.112.4",
     "class-variance-authority": "^0.7.1",

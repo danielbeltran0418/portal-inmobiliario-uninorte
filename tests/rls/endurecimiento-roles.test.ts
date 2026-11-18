@@ -1,8 +1,28 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
-import { clienteAdmin, clienteComo, crearUsuarioDePrueba } from './ayudantes'
+import { clienteAdmin, clienteComo, crearUsuarioDePrueba, sesionVendedor } from './ayudantes'
 import { consultar } from './ayudantes-citas'
+import { MENSAJE_GENERICO } from '@/lib/errores/mapear'
+import { crearAlmacenMemoria, type AlmacenMemoria } from '@/lib/almacenamiento/memoria'
+import { establecerAlmacenParaPruebas } from '@/lib/almacenamiento'
+
+// subirImagen() es la accion real: se ejercita contra la RLS de la base real. Se
+// sustituyen solo lo que no existe en la prueba: la sesion de cookies (cada caso
+// usa su cliente), el almacen R2 (un Map en memoria) y sharp (procesarImagen
+// devuelve bytes fijos: aqui se prueba quien puede subir, no el procesado).
+vi.mock('server-only', () => ({}))
+vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
+let clienteActual: SupabaseClient
+vi.mock('@/lib/supabase/cliente-servidor', () => ({
+  crearClienteServidor: async () => clienteActual,
+}))
+vi.mock('@/lib/imagenes/procesar', async (importarOriginal) => {
+  const real = await importarOriginal<typeof import('@/lib/imagenes/procesar')>()
+  return { ...real, procesarImagen: async () => Buffer.from('webp-procesado') }
+})
+
+const { subirImagen } = await import('@/app/(vendedor)/panel/propiedades/[id]/acciones-imagenes')
 
 // Hallazgos CN-005, CN-014 y CN-017 de la auditoria de seguridad.
 const COMPRADOR = { correo: `roles-comprador-${randomUUID()}@prueba.test`, password: 'ClaveDePrueba123!' }
@@ -63,27 +83,61 @@ describe('CN-005: solo un vendedor crea anuncios', () => {
   })
 })
 
-describe('CN-005: solo un vendedor sube archivos al bucket de propiedades', () => {
-  const contenido = () => Buffer.from('contenido de prueba para storage')
+describe('CN-005: subirImagen solo sube fotos a propiedades propias', () => {
+  // Las fotos van a R2 con credenciales del servidor: la garantia ya no es una
+  // politica de storage sino la comprobacion de pertenencia de subirImagen(),
+  // hecha ANTES de subir nada (propiedades filtrada por vendedor_id).
+  let almacen: AlmacenMemoria
+  let otroVendedor: SupabaseClient
+  let propiedadDelVendedor = ''
 
-  it('un comprador no puede subir a su propia carpeta', async () => {
-    const { error } = await comprador.storage.from('propiedades')
-      .upload(`${idComprador}/${randomUUID()}.webp`, contenido(), { contentType: 'image/webp' })
-    expect(error).not.toBeNull()
+  const formularioDeSubida = (propiedadId: string): FormData => {
+    const fd = new FormData()
+    fd.append('propiedad_id', propiedadId)
+    fd.append('alt_text', 'Fachada de la casa')
+    fd.append('archivo', new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' }))
+    return fd
+  }
+
+  beforeAll(async () => {
+    almacen = crearAlmacenMemoria()
+    establecerAlmacenParaPruebas(almacen)
+    otroVendedor = await sesionVendedor()
+    propiedadDelVendedor = await propiedadDe(idVendedor, 'borrador')
   })
 
-  // L2 (20261014000200): tampoco el vendedor sube directo; solo el servidor,
-  // despues de pasar la foto por sharp (sin EXIF ni GPS).
-  it('un vendedor tampoco puede subir directo a su carpeta', async () => {
-    const { error } = await vendedor.storage.from('propiedades')
-      .upload(`${idVendedor}/${randomUUID()}.webp`, contenido(), { contentType: 'image/webp' })
-    expect(error?.message).toMatch(/row-level security/i)
+  afterAll(() => {
+    establecerAlmacenParaPruebas(null)
   })
 
-  it('el servidor (service_role) si sube a la carpeta del vendedor (control positivo)', async () => {
-    const { error } = await clienteAdmin().storage.from('propiedades')
-      .upload(`${idVendedor}/${randomUUID()}.webp`, contenido(), { contentType: 'image/webp' })
-    expect(error).toBeNull()
+  it('comprador y vendedor ajeno no llegan a subir nada; el dueno si (caso positivo en la misma prueba)', async () => {
+    // Motivo del rechazo: la comprobacion de pertenencia no encuentra la
+    // propiedad para ese usuario, responde MENSAJE_GENERICO y NO LLAMA a
+    // subir(). No basta con mirar el almacen al final: si la comprobacion
+    // faltara, el INSERT de la fila fallaria por RLS y el codigo borraria el
+    // archivo huerfano, dejando el almacen igual de vacio (visto al falsificar).
+    const subir = vi.spyOn(almacen, 'subir')
+
+    clienteActual = comprador
+    const deComprador = await subirImagen({}, formularioDeSubida(propiedadDelVendedor))
+    expect(deComprador.error).toBe(MENSAJE_GENERICO)
+    expect(subir).not.toHaveBeenCalled()
+    expect(almacen.objetos.size).toBe(0)
+
+    clienteActual = otroVendedor
+    const deVendedorAjeno = await subirImagen({}, formularioDeSubida(propiedadDelVendedor))
+    expect(deVendedorAjeno.error).toBe(MENSAJE_GENERICO)
+    expect(subir).not.toHaveBeenCalled()
+    expect(almacen.objetos.size).toBe(0)
+
+    // Control positivo: el dueno de la propiedad si sube, con ruta <uid>/<propiedad>/...
+    clienteActual = vendedor
+    const delDueno = await subirImagen({}, formularioDeSubida(propiedadDelVendedor))
+    expect(delDueno).toEqual({})
+    expect(subir).toHaveBeenCalledTimes(1)
+    const rutas = [...almacen.objetos.keys()]
+    expect(rutas).toHaveLength(1)
+    expect(rutas[0]).toMatch(new RegExp(`^${idVendedor}/${propiedadDelVendedor}/[0-9a-f-]{36}\\.webp$`))
   })
 })
 

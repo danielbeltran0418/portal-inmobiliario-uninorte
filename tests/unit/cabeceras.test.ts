@@ -85,24 +85,18 @@ describe('cabeceras de seguridad', () => {
       vi.unstubAllEnvs()
     })
 
-    it('en produccion, img-src NO anade el origen de NEXT_PUBLIC_SUPABASE_URL', () => {
-      vi.stubEnv('NODE_ENV', 'production')
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://algun-proyecto.supabase.co')
-      const csp = construirCabeceras('abc123')['Content-Security-Policy']
+    it.each(['production', 'development'])(
+      'en %s, img-src solo permite las URLs firmadas de R2 (ni Supabase ni el origen local)',
+      (entorno) => {
+        vi.stubEnv('NODE_ENV', entorno)
+        vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:56321')
+        const csp = construirCabeceras('abc123')['Content-Security-Policy']
 
-      // El comodin de produccion ya cubre https://<ref>.supabase.co: anadir
-      // el origen exacto tambien seria redundante, no inseguro, pero la
-      // regla es "nada nuevo en produccion" -- igual que unsafe-eval.
-      expect(directivaDeImagenes(csp)).toBe(`img-src 'self' data: blob: https://*.supabase.co`)
-    })
-
-    it('fuera de produccion, img-src SI incluye el origen de NEXT_PUBLIC_SUPABASE_URL', () => {
-      vi.stubEnv('NODE_ENV', 'development')
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:54321')
-      const csp = construirCabeceras('abc123')['Content-Security-Policy']
-
-      expect(directivaDeImagenes(csp)).toContain('http://127.0.0.1:54321')
-    })
+        expect(directivaDeImagenes(csp)).toBe(
+          `img-src 'self' data: blob: https://*.r2.cloudflarestorage.com`,
+        )
+      },
+    )
 
     it('si la URL de Supabase no esta definida, no revienta la construccion de cabeceras', () => {
       vi.stubEnv('NODE_ENV', 'development')

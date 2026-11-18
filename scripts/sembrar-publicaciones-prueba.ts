@@ -21,12 +21,12 @@
 import { config } from 'dotenv'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { crearAlmacenR2 } from '../src/lib/almacenamiento/r2'
 import { fotoComoWebp, fotosDePrueba } from './fotos-prueba'
 
 config({ path: '.env.local', quiet: true })
 
 const PREFIJO_SLUG = 'prueba-moderacion-'
-const BUCKET = 'propiedades'
 
 type Estado = 'publicada' | 'en_revision' | 'pausada' | 'rechazada'
 
@@ -133,6 +133,8 @@ async function main() {
   }
 
   const admin = createClient(url, clave, { auth: { persistSession: false } })
+  // Fotos en Cloudflare R2 (no en Supabase Storage). Lee R2_* del entorno.
+  const almacen = crearAlmacenR2()
 
   if (process.argv.includes('--limpiar')) {
     const { data: filas, error } = await admin
@@ -140,7 +142,15 @@ async function main() {
     if (error) throw error
     const rutas = (filas ?? []).flatMap((f) =>
       (f.imagenes_propiedad as { ruta_storage: string }[]).map((i) => i.ruta_storage))
-    if (rutas.length) await admin.storage.from(BUCKET).remove(rutas)
+    if (rutas.length) {
+      // borrar() devuelve solo las rutas confirmadas. Si R2 deja alguna, no se
+      // borra su fila: si no, quedaria un objeto huerfano sin registro.
+      const confirmadas = new Set(await almacen.borrar(rutas))
+      const pendientes = rutas.filter((ruta) => !confirmadas.has(ruta))
+      if (pendientes.length) {
+        throw new Error(`R2 no confirmo el borrado de ${pendientes.length} fotos. Repite --limpiar.`)
+      }
+    }
     const { error: errBorrado } = await admin.from('propiedades').delete().like('slug', `${PREFIJO_SLUG}%`)
     if (errBorrado) throw errBorrado
     console.log(`Borradas ${filas?.length ?? 0} publicaciones de prueba.`)
@@ -201,9 +211,7 @@ async function main() {
     // <uid>/<propiedad>/<uuid>.webp -- la base rechaza cualquier otra ruta.
     for (const [orden, foto] of fotosDePrueba(s.tipo).entries()) {
       const ruta = `${vendedorId}/${prop.id}/${randomUUID()}.webp`
-      const { error: errSubida } = await admin.storage.from(BUCKET)
-        .upload(ruta, await fotoComoWebp(foto), { contentType: 'image/webp' })
-      if (errSubida) throw errSubida
+      await almacen.subir(ruta, await fotoComoWebp(foto), 'image/webp')
 
       const { error: errImagen } = await admin.from('imagenes_propiedad').insert({
         propiedad_id: prop.id,

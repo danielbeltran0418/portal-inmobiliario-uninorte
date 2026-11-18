@@ -18,6 +18,7 @@ const crearClienteServidor = vi.fn()
 const crearClienteAdmin = vi.fn()
 const redirect = vi.fn()
 const revalidatePath = vi.fn()
+const borrarMock = vi.fn()
 
 // Igual que en tests/unit/limite-intentos.test.ts: cliente-admin.ts importa
 // 'server-only', que revienta con "This module cannot be imported from a
@@ -27,6 +28,12 @@ const revalidatePath = vi.fn()
 // tira abajo TODA la suite, no solo las pruebas nuevas.
 vi.mock('@/lib/supabase/cliente-servidor', () => ({ crearClienteServidor }))
 vi.mock('@/lib/supabase/cliente-admin', () => ({ crearClienteAdmin }))
+// Las fotos estan en R2 (no en Supabase Storage). Se sustituye el almacen entero:
+// de paso evita cargar el SDK de S3 y 'server-only'. Solo interesa el borrado
+// que hace drenarLimpieza.
+vi.mock('@/lib/almacenamiento', () => ({
+  obtenerAlmacen: () => ({ borrar: (...rutas: unknown[]) => borrarMock(...rutas) }),
+}))
 vi.mock('next/navigation', () => ({ redirect }))
 vi.mock('next/cache', () => ({ revalidatePath }))
 
@@ -79,10 +86,9 @@ function clienteFalso() {
 }
 
 // admin.from('limpieza_almacenamiento').select('id, ruta').limit(100)
-// admin.storage.from(BUCKET_PROPIEDADES).remove([...])
+// obtenerAlmacen().borrar([...rutas])   -> rutas confirmadas por R2
 // admin.from('limpieza_almacenamiento').delete().in('id', [...])
 const limiteMock = vi.fn()
-const removeMock = vi.fn()
 const inMock = vi.fn()
 
 function clienteAdminFalso() {
@@ -91,7 +97,6 @@ function clienteAdminFalso() {
       select: () => ({ limit: limiteMock }),
       delete: () => ({ in: inMock }),
     }),
-    storage: { from: () => ({ remove: removeMock }) },
   }
 }
 
@@ -542,7 +547,7 @@ describe('eliminarPropiedad', () => {
     crearClienteServidor.mockReset().mockResolvedValue(clienteFalso())
     crearClienteAdmin.mockReset().mockReturnValue(clienteAdminFalso())
     limiteMock.mockReset().mockResolvedValue({ data: [] })
-    removeMock.mockReset().mockResolvedValue({ data: [] })
+    borrarMock.mockReset().mockResolvedValue([])
     inMock.mockReset().mockResolvedValue({ data: null, error: null })
     revalidatePath.mockReset()
   })
@@ -565,43 +570,44 @@ describe('eliminarPropiedad', () => {
     expect(crearClienteAdmin).not.toHaveBeenCalled()
   })
 
-  it('borra la propiedad, no hay nada pendiente en la cola: no llama a Storage', async () => {
+  it('borra la propiedad, no hay nada pendiente en la cola: no llama al almacen', async () => {
     const r = await eliminarPropiedad('prop-1')
 
     expect(r).toEqual({})
     expect(deleteMock).toHaveBeenCalled()
     expect(eqDeleteMock).toHaveBeenCalledWith('id', 'prop-1')
     expect(limiteMock).toHaveBeenCalled()
-    expect(removeMock).not.toHaveBeenCalled()
+    expect(borrarMock).not.toHaveBeenCalled()
     expect(revalidatePath).toHaveBeenCalledWith('/panel')
   })
 
-  it('drena la cola: borra en Storage y quita de limpieza_almacenamiento solo lo confirmado', async () => {
+  it('drena la cola: pide el borrado de todas las rutas y quita de la cola solo las que borrar() devolvio', async () => {
     limiteMock.mockResolvedValue({
       data: [
         { id: 1, ruta: 'vendedor-1/a.webp' },
         { id: 2, ruta: 'vendedor-1/b.webp' },
       ],
     })
-    // Storage solo confirma UNA de las dos rutas: la otra debe quedarse en
-    // la cola, no perderse en silencio.
-    removeMock.mockResolvedValue({ data: [{ name: 'vendedor-1/a.webp' }] })
+    // R2 confirma solo la primera: la fila 2 debe quedarse en la cola, no
+    // perderse en silencio.
+    borrarMock.mockResolvedValue(['vendedor-1/a.webp'])
 
     const r = await eliminarPropiedad('prop-1')
 
     expect(r).toEqual({})
-    expect(removeMock).toHaveBeenCalledWith(['vendedor-1/a.webp', 'vendedor-1/b.webp'])
+    expect(borrarMock).toHaveBeenCalledWith(['vendedor-1/a.webp', 'vendedor-1/b.webp'])
+    expect(inMock).toHaveBeenCalledTimes(1)
     expect(inMock).toHaveBeenCalledWith('id', [1])
   })
 
-  it('si Storage no confirma ninguna ruta, no borra nada de limpieza_almacenamiento', async () => {
+  it('si el almacen no confirma ninguna ruta, no borra nada de limpieza_almacenamiento', async () => {
     limiteMock.mockResolvedValue({ data: [{ id: 1, ruta: 'vendedor-1/a.webp' }] })
-    removeMock.mockResolvedValue({ data: [] })
+    borrarMock.mockResolvedValue([])
 
     const r = await eliminarPropiedad('prop-1')
 
     expect(r).toEqual({})
-    expect(removeMock).toHaveBeenCalled()
+    expect(borrarMock).toHaveBeenCalledWith(['vendedor-1/a.webp'])
     expect(inMock).not.toHaveBeenCalled()
   })
 })

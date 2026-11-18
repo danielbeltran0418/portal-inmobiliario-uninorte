@@ -19,6 +19,9 @@ SQL
 # Corre como supabase_admin: en esta imagen postgres no es superusuario.
 psql -U supabase_admin -v ON_ERROR_STOP=1 -q -f /infra/storage-compat.sql
 
+# Base recién creada = ninguna migración registrada todavía.
+previas=$(psql -tA -c "SELECT count(*) FROM supabase_migrations.schema_migrations")
+
 aplicadas=0
 for archivo in $(ls /supabase/migrations/*.sql | sort); do
   base=$(basename "$archivo" .sql)
@@ -35,8 +38,9 @@ for archivo in $(ls /supabase/migrations/*.sql | sort); do
 done
 echo "Migraciones nuevas aplicadas: $aplicadas"
 
-# El seed solo corre la primera vez (cuando se aplicó algo) y si SEMBRAR=true.
-if [ "$aplicadas" -gt 0 ] && [ "${SEMBRAR}" = "true" ] && [ -f /supabase/seed.sql ]; then
+# El seed solo corre sobre una base recién creada y si SEMBRAR=true: borra y
+# recrea las cuentas de prueba, así que reaplicarlo destruiría datos de desarrollo.
+if [ "$previas" = "0" ] && [ "${SEMBRAR}" = "true" ] && [ -f /supabase/seed.sql ]; then
   echo "Aplicando seed.sql"
   psql -v ON_ERROR_STOP=1 -q -f /supabase/seed.sql
 fi

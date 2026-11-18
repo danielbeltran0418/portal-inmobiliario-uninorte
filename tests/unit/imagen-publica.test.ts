@@ -1,8 +1,11 @@
 import { expect, it, vi } from 'vitest'
+// La cadena de imports llega a src/lib/almacenamiento, marcado con 'server-only'.
+vi.mock('server-only', () => ({}))
 const firma = vi.fn()
+const existe = vi.fn()
 const consulta = vi.fn()
 vi.mock('@/lib/supabase/cliente-publico', () => ({ crearClientePublico: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: consulta }) }) }) }) }))
-vi.mock('@/lib/supabase/cliente-admin', () => ({ crearClienteAdmin: () => ({ storage: { from: () => ({ createSignedUrl: firma }) } }) }))
+vi.mock('@/lib/almacenamiento', () => ({ obtenerAlmacen: () => ({ existe, firmarLectura: firma }) }))
 const { GET } = await import('@/app/imagen/[id]/route')
 const contexto = { params: Promise.resolve({ id: '12345678-1234-4234-8234-123456789abc' }) }
 it('no firma una imagen invisible para anon', async () => {
@@ -13,9 +16,11 @@ it('no firma una imagen invisible para anon', async () => {
 })
 it('firma solo la ruta de una propiedad publicada y deja cachear el salto MENOS que la firma', async () => {
   consulta.mockResolvedValue({ data: { ruta_storage: 'dueno/casa/foto.webp', propiedades: { estado: 'publicada' } }, error: null })
-  firma.mockResolvedValue({ data: { signedUrl: 'https://proyecto.supabase.co/firma' }, error: null })
+  existe.mockResolvedValue(true)
+  firma.mockResolvedValue('https://cuenta.r2.cloudflarestorage.com/fotos/firma')
   const respuesta = await GET(new Request('http://localhost/imagen/id'), contexto)
   expect(respuesta.status).toBe(307)
+  expect(respuesta.headers.get('location')).toBe('https://cuenta.r2.cloudflarestorage.com/fotos/firma')
   const [, segundosFirma] = firma.mock.calls.at(-1)! as [string, number]
   expect(firma).toHaveBeenCalledWith('dueno/casa/foto.webp', segundosFirma)
   const cache = respuesta.headers.get('cache-control')!
@@ -38,4 +43,23 @@ it('falla cerrado incluso si una fila no publicada llega desde la consulta', asy
   consulta.mockResolvedValue({ data: { ruta_storage: 'privada', propiedades: { estado: 'borrador' } }, error: null })
   expect((await GET(new Request('http://localhost/imagen/id'), contexto)).status).toBe(404)
   expect(firma).not.toHaveBeenCalled()
+})
+
+it('un objeto ausente del almacen es 404 sin firmar; un fallo del almacen es 503', async () => {
+  consulta.mockResolvedValue({ data: { ruta_storage: 'dueno/casa/foto.webp', propiedades: { estado: 'publicada' } }, error: null })
+  firma.mockClear()
+  existe.mockResolvedValueOnce(false)
+  const ausente = await GET(new Request('http://localhost/imagen/id'), contexto)
+  expect(ausente.status).toBe(404)
+  expect(firma).not.toHaveBeenCalled()
+
+  existe.mockRejectedValueOnce(new Error('R2 caido'))
+  const caido = await GET(new Request('http://localhost/imagen/id'), contexto)
+  expect(caido.status).toBe(503)
+  expect(caido.headers.get('cache-control')).toBe('no-store')
+
+  // Control positivo: con el objeto presente, redirige.
+  existe.mockResolvedValueOnce(true)
+  firma.mockResolvedValueOnce('https://cuenta.r2.cloudflarestorage.com/fotos/firma')
+  expect((await GET(new Request('http://localhost/imagen/id'), contexto)).status).toBe(307)
 })

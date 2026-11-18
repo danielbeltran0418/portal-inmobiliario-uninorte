@@ -1,18 +1,19 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import sharp from 'sharp'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteAdmin, rutaImagenPropia, sesionVendedor } from './ayudantes'
-import { BUCKET_PROPIEDADES } from '@/lib/imagenes/firmar'
+import { crearAlmacenMemoria, type AlmacenMemoria } from '@/lib/almacenamiento/memoria'
+import { establecerAlmacenParaPruebas } from '@/lib/almacenamiento'
 
 // subirImagen/eliminarImagen/reordenarImagen dependen de crearClienteServidor()
 // (cookies() de next/headers, solo resuelve dentro de una peticion real de
 // Next). Se sustituye por el cliente autenticado que necesite cada prueba,
 // igual que tests/rls/cambiar-estado.test.ts hace para cambiarEstado().
-// subirImagen() sube a Storage con crearClienteAdmin() desde 20261014000200
-// (el vendedor ya no tiene INSERT en el bucket), y ese modulo importa
-// 'server-only': se neutraliza aqui, como en eliminar-propiedad.test.ts. El
-// cliente admin es el real, asi que la subida llega de verdad al bucket.
+// Las fotos van al almacen de objetos (R2 en produccion): aqui se inyecta el
+// almacen en memoria, que valida rutas igual que R2, y cada prueba comprueba
+// en `almacen.objetos` que el objeto llego, se quedo o se borro.
 let clienteActual: SupabaseClient
+let almacen: AlmacenMemoria
 
 vi.mock('server-only', () => ({}))
 
@@ -24,6 +25,14 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 const { subirImagen, eliminarImagen, reordenarImagen } = await import(
   '@/app/(vendedor)/panel/propiedades/[id]/acciones-imagenes'
 )
+
+beforeEach(() => {
+  almacen = crearAlmacenMemoria()
+  establecerAlmacenParaPruebas(almacen)
+})
+afterAll(() => {
+  establecerAlmacenParaPruebas(null)
+})
 
 async function crearBorrador(cliente: SupabaseClient, vendedorId: string, extra: Record<string, unknown> = {}) {
   const { data, error } = await cliente
@@ -45,11 +54,6 @@ async function crearBorrador(cliente: SupabaseClient, vendedorId: string, extra:
   return data!.id as string
 }
 
-async function listarCarpeta(ruta: string): Promise<string[]> {
-  const { data } = await clienteAdmin().storage.from(BUCKET_PROPIEDADES).list(ruta)
-  return (data ?? []).map((o) => o.name)
-}
-
 function archivoDePrueba(nombre: string, contenido: Buffer): File {
   // new Uint8Array(contenido) copia los bytes a un TypedArray respaldado por
   // un ArrayBuffer normal: el tipo de Buffer (ArrayBufferLike, que admite
@@ -65,7 +69,7 @@ function formularioDeSubida(propiedadId: string, altText: string, archivo: File)
   return fd
 }
 
-describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
+describe('acciones de imagenes (contra Postgres real y almacen en memoria)', () => {
   let clienteA: SupabaseClient
   let clienteB: SupabaseClient
   let idA: string
@@ -114,9 +118,12 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
       expect(filas![0]!.ruta_storage.endsWith('.webp')).toBe(true)
       expect(filas![0]!.alt_text).toBe('Fachada de la casa de prueba')
 
-      // Y el archivo procesado existe DE VERDAD en el bucket (no solo la fila).
-      const nombres = await listarCarpeta(`${idA}/${propiedadA}`)
-      expect(nombres.length).toBeGreaterThan(0)
+      // Y el archivo procesado existe DE VERDAD en el almacen (no solo la fila),
+      // subido como image/webp, que es lo que declara subirImagen().
+      const objeto = almacen.objetos.get(filas![0]!.ruta_storage)
+      expect(objeto?.tipo).toBe('image/webp')
+      expect(objeto!.contenido.byteLength).toBeGreaterThan(0)
+      expect(almacen.objetos.size).toBe(1)
     })
 
     // La prueba que mas importa de esta tarea: un vendedor no puede colar
@@ -138,10 +145,10 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
         .from('imagenes_propiedad').select('id').eq('propiedad_id', propiedadB)
       expect(filas ?? []).toHaveLength(0)
 
-      // Y el archivo que SI llego a subirse a Storage (bajo la carpeta de A,
-      // no la de B) ya no esta: la limpieza del camino huerfano se ejecuto.
-      const nombres = await listarCarpeta(`${idA}/${propiedadB}`)
-      expect(nombres).toHaveLength(0)
+      // Ningun objeto llego al almacen: la comprobacion de propiedad va ANTES
+      // de subir, asi que el archivo ni siquiera se escribe (ni bajo la
+      // carpeta de A ni bajo la de B).
+      expect(almacen.objetos.size).toBe(0)
 
       // Se pin ademas el codigo exacto que produce la denegacion (regla
       // global: cero filas no basta sin asertar el codigo o fijar el
@@ -151,6 +158,15 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
         .insert({ propiedad_id: propiedadB, ruta_storage: 'x/intruso.webp', alt_text: 'Intento directo' })
         .select()
       expect(errorDirecto?.code).toBe('42501')
+
+      // Caso positivo en la misma prueba: el vendedor A SI sube a su propia
+      // propiedad, y entonces el objeto aparece en el almacen.
+      const rPropia = await subirImagen(
+        {},
+        formularioDeSubida(propiedadA, 'Foto legitima de A', archivoDePrueba('legitima.jpg', contenidoJpeg)),
+      )
+      expect(rPropia).toEqual({})
+      expect(almacen.objetos.size).toBe(1)
     })
   })
 
@@ -166,6 +182,8 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
         .order('creado_en', { ascending: false }).limit(1).single()
       const imagenId = fila!.id as string
       const ruta = fila!.ruta_storage as string
+      // Control positivo: el objeto esta de verdad en el almacen antes de borrar.
+      expect(almacen.objetos.has(ruta)).toBe(true)
 
       const r = await eliminarImagen(imagenId, propiedadA)
       expect(r).toEqual({})
@@ -174,11 +192,8 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
         .from('imagenes_propiedad').select('id').eq('id', imagenId)
       expect(filaTrasBorrar ?? []).toHaveLength(0)
 
-      // No solo la fila: el archivo real ya no esta en el bucket.
-      const carpeta = ruta.split('/').slice(0, -1).join('/')
-      const nombreArchivo = ruta.split('/').pop()!
-      const nombres = await listarCarpeta(carpeta)
-      expect(nombres).not.toContain(nombreArchivo)
+      // No solo la fila: el objeto ya no esta en el almacen.
+      expect(almacen.objetos.has(ruta)).toBe(false)
     })
 
     it('el vendedor B no puede borrar una imagen del vendedor A: cero filas y el archivo sigue en el bucket', async () => {
@@ -191,6 +206,7 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
         .order('creado_en', { ascending: false }).limit(1).single()
       const imagenId = fila!.id as string
       const ruta = fila!.ruta_storage as string
+      expect(almacen.objetos.has(ruta)).toBe(true)
 
       clienteActual = clienteB
       const r = await eliminarImagen(imagenId, propiedadA)
@@ -199,15 +215,14 @@ describe('acciones de imagenes (contra Postgres y Storage reales)', () => {
       const { data: sigueViva } = await clienteAdmin()
         .from('imagenes_propiedad').select('id').eq('id', imagenId)
       expect(sigueViva).toHaveLength(1)
+      // El objeto tambien sigue en el almacen: el intento ajeno no lo toco.
+      expect(almacen.objetos.has(ruta)).toBe(true)
 
-      const carpeta = ruta.split('/').slice(0, -1).join('/')
-      const nombreArchivo = ruta.split('/').pop()!
-      const nombres = await listarCarpeta(carpeta)
-      expect(nombres).toContain(nombreArchivo)
-
-      // Limpieza para no ensuciar las pruebas siguientes de este fichero.
+      // Caso positivo en la misma prueba: el dueno A SI la borra, y el objeto sale del almacen.
       clienteActual = clienteA
-      await eliminarImagen(imagenId, propiedadA)
+      const rDueno = await eliminarImagen(imagenId, propiedadA)
+      expect(rDueno).toEqual({})
+      expect(almacen.objetos.has(ruta)).toBe(false)
     })
   })
 
