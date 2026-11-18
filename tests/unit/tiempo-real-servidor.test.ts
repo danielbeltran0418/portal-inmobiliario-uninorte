@@ -138,6 +138,9 @@ describe('keep-alive', () => {
     await c.abierto
     const codigo = await new Promise<number>((r) => c.socket.once('close', (cod) => r(cod)))
     expect(codigo).toBe(4000)
-    expect(servidor!.conexiones()).toBe(0)
+    // El cliente recibe la trama de cierre ANTES de que el servidor termine su
+    // propio cierre y saque la conexión de la lista: se espera a que lo haga
+    // (en el runner de la CI esa ventana se vio; en local casi nunca).
+    await expect.poll(() => servidor!.conexiones(), { timeout: 2000 }).toBe(0)
   })
 })
