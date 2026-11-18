@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FiltrosCatalogo } from './filtros'
 
 export const TAMANO_PAGINA = 12
+/** Tope de filas de la búsqueda híbrida, que se pagina en memoria. */
+const MAXIMO_RESULTADOS_HIBRIDOS = 300
 // La lista explícita evita que una columna nueva se exponga por accidente.
 const COLUMNAS_LISTADO = 'id,slug,barrio_id,titulo,operacion,tipo_inmueble,precio,moneda,habitaciones,banos,area_m2,estrato,parqueaderos,actualizado_en,imagenes_propiedad!inner(id,alt_text,orden)'
 
@@ -69,15 +71,27 @@ export async function listarPropiedadesPublicas(
   let consulta = typeof barrios === 'string' ? base.eq('barrio_id', barrios) : base.in('barrio_id', [...barrios])
 
   if (ranking && filtros.texto) {
-    if (ranking.size === 0) return { propiedades: [], total: 0 }
-    // El ranking trae a lo sumo MAXIMO_RESULTADOS_SEMANTICOS ids: se traen todos
-    // los que pasan los demás filtros y se pagina aquí, en orden de similitud.
+    // Búsqueda híbrida: lo que se parece por significado (ids del ranking)
+    // UNIDO a lo que contiene literalmente el texto (el mismo ILIKE de
+    // siempre). Así una palabra exacta o un código del título se sigue
+    // encontrando aunque la propiedad aún no esté indexada. El ILIKE usa el
+    // texto ya saneado por leerFiltros y los ids salen del ranking (uuids).
+    const ids = [...ranking.keys()]
+    const coincidencia = ids.length > 0
+      ? `${filtroTextoLibre(filtros.texto)},id.in.(${ids.join(',')})`
+      : filtroTextoLibre(filtros.texto)
     const { data, error } = await aplicarFiltros(consulta, { ...filtros, texto: undefined })
-      .in('id', [...ranking.keys()])
+      .or(coincidencia)
+      .limit(MAXIMO_RESULTADOS_HIBRIDOS)
     if (error) throw new Error('No se pudo cargar el catálogo')
-    const ordenadas = [...(data ?? [])].sort((a, b) => (ranking.get(b.id) ?? 0) - (ranking.get(a.id) ?? 0))
+    // Primero las que traen el texto literal en el título; después, por similitud.
+    const texto = filtros.texto.toLocaleLowerCase('es')
+    const puntaje = (p: { id: string; titulo: string }) =>
+      (p.titulo.toLocaleLowerCase('es').includes(texto) ? 2 : 0) + (ranking.get(p.id) ?? 0)
+    const ordenadas = [...(data ?? [])].sort((a, b) => puntaje(b) - puntaje(a))
     return { propiedades: ordenadas.slice(inicio, inicio + TAMANO_PAGINA), total: ordenadas.length }
   }
+
 
   consulta = aplicarFiltros(consulta, filtros)
   const { data, error, count } = await consulta

@@ -1,7 +1,9 @@
-const MAILPIT = 'http://127.0.0.1:54324'
+// Mailpit del docker-compose de este proyecto (no el del CLI de Supabase,
+// que usa 54324 y puede estar corriendo para el proyecto original).
+const MAILPIT = process.env.MAILPIT_URL?.trim() || 'http://127.0.0.1:56324'
 
 /**
- * El CLI de Supabase levanta Mailpit para el correo local.
+ * Mailpit atrapa el correo local (servicio correo de docker-compose).
  * Si tu version del CLI usa Inbucket, el endpoint es
  * /api/v1/mailbox/<buzon> en lugar de /api/v1/messages.
  *

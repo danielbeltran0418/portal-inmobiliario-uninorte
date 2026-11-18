@@ -304,3 +304,19 @@ npm run programador       # opcional: tareas diarias
 npm run dev
 npm run ia:indexar        # una vez, con los workers arriba
 ```
+
+## Pruebas
+
+| Comando | Qué necesita | Qué cubre |
+|---|---|---|
+| `npm run test:unit` | nada | lógica, contratos, servidor WebSocket real en un puerto libre |
+| `npm run test:rls` | `infra:arriba` | RLS, privilegios, funciones y pgvector contra Postgres real |
+| `npm run test:colas` | `infra:arriba`, **sin** workers | RabbitMQ real: entrega, idempotencia, reintentos y DLQ |
+| `npm run test:e2e` | `infra:arriba`, `workers`, `tiempo-real` | recorridos en el navegador, incluido lead → IA → chat en vivo |
+
+Sin R2 configurado, los E2E que necesitan ver o subir una foto de verdad se saltan
+y lo dicen en el reporte. El resto corre igual.
+
+Arranque desde cero comprobado en un proyecto de Compose aislado
+(`-p portal-uninorte-limpio`, con sus propios volúmenes): las 71 migraciones y
+el seed se aplican solos, y las suites de RLS y de colas pasan completas.

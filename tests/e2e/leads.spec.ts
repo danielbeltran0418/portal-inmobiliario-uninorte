@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { clienteAdmin, crearUsuarioDePrueba } from '../rls/ayudantes'
+import { borrarFotoPrueba, subirFotoPrueba } from './ayudantes-infra'
 
 /**
  * ===========================================================================
@@ -68,15 +69,13 @@ test.beforeAll(async () => {
   rutaFicha = `/${barrio.slug}/${SLUG}`
 
   // Una propiedad publicada exige al menos una imagen (trigger
-  // propiedades_exigir_imagen, SP3): se sube una de verdad, igual que hace
-  // catalogo-publico.spec.ts, para que la ficha renderice sin sorpresas.
+  // propiedades_exigir_imagen, SP3). La foto va a R2 si esta configurado; si
+  // no, basta la fila (la ficha muestra el hueco de la foto).
   rutaStorage = `${vendedorId}/${propiedadId}/foto.webp`
   const bytes = await sharp({
     create: { width: 80, height: 60, channels: 3, background: '#5a7d6b' },
   }).webp().toBuffer()
-  const { error: errorSubida } = await admin.storage
-    .from('propiedades').upload(rutaStorage, bytes, { contentType: 'image/webp' })
-  if (errorSubida) throw errorSubida
+  await subirFotoPrueba(rutaStorage, bytes)
 
   const { error: errorImagen } = await admin.from('imagenes_propiedad').insert({
     propiedad_id: propiedadId, ruta_storage: rutaStorage,
@@ -99,7 +98,7 @@ test.afterAll(async () => {
     await admin.from('rutas_publicas_propiedad').delete().eq('propiedad_id', propiedadId)
   }
   if (rutaStorage) {
-    await admin.storage.from('propiedades').remove([rutaStorage])
+    await borrarFotoPrueba(rutaStorage)
     await admin.from('limpieza_almacenamiento').delete().eq('ruta', rutaStorage)
   }
   if (vendedorId) await admin.auth.admin.deleteUser(vendedorId)
