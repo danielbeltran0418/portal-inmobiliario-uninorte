@@ -13,7 +13,13 @@
     "verificar:render": "node scripts/verificar-render-dinamico.mjs",
     "limpiar:usuarios": "npx tsx tests/rls/limpiar-usuarios.ts",
     "sembrar:publicaciones": "npx tsx scripts/sembrar-publicaciones-prueba.ts",
-    "verificar:mapa": "node scripts/verificar-mapa.mjs"
+    "verificar:mapa": "node scripts/verificar-mapa.mjs",
+    "entorno:generar": "node scripts/generar-entorno-local.mjs",
+    "infra:arriba": "docker compose --env-file .env.docker up -d",
+    "infra:abajo": "docker compose --env-file .env.docker down",
+    "infra:reiniciar": "docker compose --env-file .env.docker down -v && docker compose --env-file .env.docker up -d",
+    "infra:migrar": "docker compose --env-file .env.docker run --rm migrador",
+    "infra:logs": "docker compose --env-file .env.docker logs -f"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.5",

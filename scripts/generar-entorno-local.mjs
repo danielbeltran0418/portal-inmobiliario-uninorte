@@ -1,0 +1,86 @@
+// Genera los secretos del entorno 100% local y escribe dos archivos ignorados por git:
+//   .env.docker  -> variables que lee docker-compose (contraseña de Postgres, secreto JWT)
+//   .env.local   -> variables que lee Next.js (URL local, claves anon/service_role firmadas)
+//
+// No sobrescribe archivos existentes: para regenerar, bórralos primero
+// (y luego `npm run infra:reiniciar`, porque la contraseña queda guardada en el volumen de la BD).
+// Nunca imprime los secretos.
+import { createHmac, randomBytes } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
+
+const API_URL = 'http://127.0.0.1:56321'
+const SITIO_URL = 'http://127.0.0.1:3000'
+const EXPIRACION_JWT_SEGUNDOS = 3600
+const DIEZ_ANIOS_SEGUNDOS = 10 * 365 * 24 * 3600
+
+const base64url = (entrada) => Buffer.from(entrada).toString('base64url')
+
+function firmarJwt(carga, secreto) {
+  const cabecera = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+  const cuerpo = base64url(JSON.stringify(carga))
+  const firma = createHmac('sha256', secreto).update(`${cabecera}.${cuerpo}`).digest('base64url')
+  return `${cabecera}.${cuerpo}.${firma}`
+}
+
+function claveDeRol(rol, secreto) {
+  const ahora = Math.floor(Date.now() / 1000)
+  return firmarJwt({ role: rol, iss: 'supabase', iat: ahora, exp: ahora + DIEZ_ANIOS_SEGUNDOS }, secreto)
+}
+
+function escribirSiNoExiste(ruta, contenido) {
+  if (existsSync(ruta)) {
+    console.log(`${ruta} ya existe: no se toca.`)
+    return false
+  }
+  writeFileSync(ruta, contenido, { encoding: 'utf8', mode: 0o600 })
+  console.log(`${ruta} creado.`)
+  return true
+}
+
+if (existsSync('.env.docker') !== existsSync('.env.local')) {
+  console.error(
+    'Solo existe uno de .env.docker y .env.local. Bórralos ambos para regenerar: ' +
+      'sus secretos deben coincidir.',
+  )
+  process.exit(1)
+}
+
+const contrasenaPostgres = randomBytes(24).toString('hex')
+const secretoJwt = randomBytes(48).toString('hex')
+
+escribirSiNoExiste(
+  '.env.docker',
+  [
+    '# Generado por scripts/generar-entorno-local.mjs. No subir a git.',
+    `POSTGRES_PASSWORD=${contrasenaPostgres}`,
+    `JWT_SECRET=${secretoJwt}`,
+    `JWT_EXPIRY=${EXPIRACION_JWT_SEGUNDOS}`,
+    `API_EXTERNAL_URL=${API_URL}`,
+    `SITE_URL=${SITIO_URL}`,
+    'SEMBRAR=true',
+    '',
+  ].join('\n'),
+)
+
+escribirSiNoExiste(
+  '.env.local',
+  [
+    '# Generado por scripts/generar-entorno-local.mjs. Entorno 100% local. No subir a git.',
+    `NEXT_PUBLIC_SUPABASE_URL=${API_URL}`,
+    `NEXT_PUBLIC_SUPABASE_ANON_KEY=${claveDeRol('anon', secretoJwt)}`,
+    `SUPABASE_SERVICE_ROLE_KEY=${claveDeRol('service_role', secretoJwt)}`,
+    `SUPABASE_DB_URL=postgresql://postgres:${contrasenaPostgres}@127.0.0.1:56322/postgres`,
+    'APP_ENTORNO=local',
+    `NEXT_PUBLIC_APP_URL=${SITIO_URL}`,
+    `CRON_SECRET=${randomBytes(32).toString('hex')}`,
+    '# Turnstile, Resend y Google Maps quedan vacíos: la app los desactiva en local.',
+    'TURNSTILE_SITE_KEY=',
+    'TURNSTILE_SECRET_KEY=',
+    'IP_CABECERA_CONFIABLE=',
+    'RESEND_API_KEY=',
+    'RESEND_FROM=',
+    'GOOGLE_MAPS_API_KEY=',
+    'GOOGLE_MAPS_SIGNING_SECRET=',
+    '',
+  ].join('\n'),
+)

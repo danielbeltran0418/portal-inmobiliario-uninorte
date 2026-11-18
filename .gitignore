@@ -19,3 +19,6 @@ supabase/.branches/
 
 # playwright-cli (capturas de la skill)
 .playwright-cli/
+
+# Entorno local de docker-compose (secretos)
+.env.docker
