@@ -320,3 +320,18 @@ y lo dicen en el reporte. El resto corre igual.
 Arranque desde cero comprobado en un proyecto de Compose aislado
 (`-p portal-uninorte-limpio`, con sus propios volúmenes): las 71 migraciones y
 el seed se aplican solos, y las suites de RLS y de colas pasan completas.
+
+### En la CI de GitHub
+
+`.github/workflows/ci.yml` levanta la misma infraestructura con
+`docker compose`, salvo `ollama`: los runners no tienen GPU y bajar ~6 GB de
+modelos en cada ejecución la haría lenta y frágil. En su lugar corre
+`scripts/ollama-falso.mjs` en el mismo puerto, con la misma API, respuestas
+fijas y embeddings deterministas (palabras compartidas implican vectores
+parecidos). Así la CI comprueba la **integración**: colas, worker, RAG,
+WebSocket y navegador. La calidad del modelo se comprueba en local con Ollama
+real.
+
+Las pruebas de fotos con R2 se activan en la CI si el repositorio tiene los
+secretos `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`.
+Sin ellos, esas pruebas se saltan y lo dicen en el reporte.

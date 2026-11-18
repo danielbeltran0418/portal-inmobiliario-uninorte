@@ -13,11 +13,19 @@ permissions:
 
 jobs:
   verificar:
-    # ubuntu-latest trae Docker preinstalado, que es lo que necesita la pila
-    # local de Supabase.
+    # ubuntu-latest trae Docker y Docker Compose v2, que es lo que necesita la
+    # infraestructura local (docker-compose.yml).
     runs-on: ubuntu-latest
     # Sin tope, un apt-get colgado deja el job seis horas ocupando el runner.
     timeout-minutes: 45
+    env:
+      # Opcionales: con los secretos del repositorio definidos, los E2E suben y
+      # ven fotos de verdad en R2; sin ellos, esas pruebas se saltan y lo dicen.
+      # gh secret set R2_ACCOUNT_ID (y los otros tres) para activarlos.
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -30,11 +38,7 @@ jobs:
 
       # 22, no 20. @supabase/realtime-js (dependencia de @supabase/supabase-js,
       # que usan las pruebas de RLS) exige un WebSocket global, y en Node solo
-      # existe a partir de la 21 -- estable en la 22. Con la 20 el cliente ni
-      # se construye: "Node.js detected but native WebSocket not found", y
-      # `npm run test:rls` cae entero antes de la primera asercion.
-      #
-      # No se veia en local porque alli se corre con Node 22+.
+      # existe a partir de la 21 -- estable en la 22.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22
@@ -42,77 +46,62 @@ jobs:
 
       - run: npm ci
 
-      - name: Instalar el CLI de Supabase
-        uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3
-        with:
-          # Fijada (la misma que se usa en local): con `latest` un release nuevo
-          # del CLI puede romper el CI sin que cambie nada en el repo.
-          version: 2.120.0
+      # Secretos nuevos para esta ejecucion (.env.docker y .env.local), igual
+      # que en local. Nunca se imprimen.
+      - name: Generar el entorno local
+        run: npm run entorno:generar
 
-      - name: Levantar la pila local de Supabase
-        run: supabase start
+      # Toda la infraestructura salvo ollama: el servicio real pide una GPU
+      # NVIDIA (gpus: all) que el runner no tiene. En su lugar corre
+      # scripts/ollama-falso.mjs en el mismo puerto (ver mas abajo).
+      - name: Levantar la infraestructura (docker compose)
+        run: docker compose --env-file .env.docker up -d --wait db auth rest gateway correo rabbitmq
 
-      # El runner no tiene .env.local (esta en .gitignore) y las pruebas ya no
-      # dependen de ese archivo: leen process.env. Aqui se exporta el entorno
-      # real de la pila recien levantada.
-      #
-      # No basta con `supabase status -o env >> $GITHUB_ENV`, por tres razones
-      # comprobadas contra el CLI:
-      #   1. Los nombres que emite son API_URL / ANON_KEY / SERVICE_ROLE_KEY, no
-      #      los que usa la aplicacion. Se remapean con --override-name.
-      #   2. Los valores salen entre comillas dobles; el formato de $GITHUB_ENV
-      #      es literal y las comillas quedarian DENTRO del valor. El sed las
-      #      quita.
-      #   3. El CLI imprime en stdout lineas que no son variables (p. ej.
-      #      "Stopped services: [...]"), y una linea sin '=' hace fallar el
-      #      paso con "Invalid format". El grep deja pasar solo las claves
-      #      que se usan.
-      - name: Exportar el entorno de Supabase
-        run: |
-          supabase status -o env \
-            --override-name api.url=NEXT_PUBLIC_SUPABASE_URL \
-            --override-name auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY \
-            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY \
-            --override-name db.url=SUPABASE_DB_URL \
-            | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_DB_URL)=' \
-            | sed 's/="\(.*\)"$/=\1/' \
-            >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_APP_URL=http://127.0.0.1:3000" >> "$GITHUB_ENV"
-          echo "APP_ENTORNO=local" >> "$GITHUB_ENV"
-
-      - name: Verificar que el entorno quedo exportado
-        run: |
-          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL; do
-            if [ -z "${!v}" ]; then
-              echo "::error::$v quedo vacia tras exportar el entorno de Supabase"
-              exit 1
-            fi
-          done
-          echo "NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL"
-
-      # Aplica migraciones y seed sobre una base limpia. `supabase start` ya lo
-      # hace en un arranque en frio, pero el reset explicito deja el paso
-      # visible en el log y es idempotente si la pila se reutiliza.
+      # Migraciones y seed sobre una base limpia, con el mismo migrador que en
+      # local (infra/migrador/aplicar.sh).
       - name: Aplicar migraciones y seed
-        run: supabase db reset
+        run: npm run infra:migrar
 
       - run: npm run lint
 
-      # Genera .next/types/, de donde salen los tipos por ruta que escribe Next
-      # (LayoutProps, PageProps...). src/app/layout.tsx usa LayoutProps<"/">, y
-      # tsconfig.json incluye ".next/types/**/*.ts" para verlos.
-      #
-      # Sin este paso `tsc --noEmit` cae con "Cannot find name 'LayoutProps'" y
-      # se lleva por delante el resto del job: las pruebas unitarias, las de RLS
-      # y las e2e ni se ejecutan. En local no se nota porque `next dev` deja
-      # .next/ escrito, asi que el fallo solo se ve aqui.
-      #
-      # Va antes de tsc y no vale con el `npm run build` de mas abajo, que
-      # tambien los genera: para entonces tsc ya ha fallado.
+      # Genera .next/types/ (LayoutProps, PageProps...). Sin esto `tsc --noEmit`
+      # cae con "Cannot find name 'LayoutProps'"; en local no se nota porque
+      # `next dev` deja .next/ escrito.
       - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run test:unit
       - run: npm run test:rls
+
+      # Antes de arrancar los workers: esta suite consume las colas ella misma y
+      # se niega a correr si hay otro consumidor.
+      - name: Pruebas de colas (RabbitMQ real)
+        run: npm run test:colas
+
+      # Procesos de la arquitectura que en local se abren en otras terminales.
+      # La salida va a logs/ para mostrarla si algo falla.
+      - name: Arrancar Ollama falso, workers y servidor de tiempo real
+        run: |
+          mkdir -p logs
+          nohup node scripts/ollama-falso.mjs > logs/ollama-falso.log 2>&1 &
+          nohup npm run workers > logs/workers.log 2>&1 &
+          nohup npm run tiempo-real > logs/tiempo-real.log 2>&1 &
+
+      - name: Esperar a que esten listos
+        run: |
+          listo() {
+            curl -sf http://127.0.0.1:56334/api/tags > /dev/null || return 1
+            # El servidor WebSocket responde 426 a un GET normal: basta con que conteste.
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56380)" != "000" ] || return 1
+            docker compose --env-file .env.docker exec -T rabbitmq rabbitmqctl -q list_queues name consumers \
+              | awk '$1 == "portal.lead.atender" && $2 > 0 { ok = 1 } END { exit !ok }'
+          }
+          for i in $(seq 1 60); do
+            if listo; then echo "Infraestructura lista"; exit 0; fi
+            sleep 2
+          done
+          echo "::error::Ollama falso, workers o tiempo real no arrancaron a tiempo"
+          exit 1
+
       # apt-get se ha llegado a colgar aqui; si pasa, se corta y se reintenta.
       - name: Instalar Chromium para Playwright
         run: |
@@ -121,27 +110,32 @@ jobs:
             echo "Intento $intento fallido; reintentando"
           done
           exit 1
+
+      # Incluye el recorrido completo: lead -> cola -> worker -> RAG -> evento
+      # -> WebSocket -> chat actualizado sin recargar.
       - run: npm run test:e2e
 
-      # La cuenta vendedor es compartida por estos dos specs. La suite completa
-      # ya corre una vez; repetir solo esta pareja tres veces da seis ejecuciones
-      # adicionales en lugar de triplicar todos los E2E, y mantiene visible la
-      # carrera entre el panel y el cierre de sesion con un coste acotado.
+      # La cuenta vendedor es compartida por estos dos specs. Repetir solo esta
+      # pareja mantiene visible la carrera entre el panel y el cierre de sesion
+      # con un coste acotado.
       - name: Repetir E2E con estado compartido
         run: npx playwright test tests/e2e/cabecera-y-sesion.spec.ts tests/e2e/panel-vendedor.spec.ts --repeat-each=3
+
       - run: npm run build
 
-      # Guarda del criterio 8 sobre la salida real del build.
-      #
-      # Va DESPUES de `npm run build` a proposito: lee .next/, que es lo que el
-      # build acaba de escribir. El script aborta si ese directorio no esta, asi
-      # que un build que no llegue a correr no lo deja pasar por vacio.
-      #
-      # Lo que vigila: que ninguna pagina quede prerenderizada. Un HTML escrito
-      # en build no puede llevar el nonce de la CSP -- se genera por peticion en
-      # el middleware -- y con 'strict-dynamic' en la politica esos <script>
-      # quedan bloqueados: la pagina se sirve y no hidrata. Ya paso una vez en
-      # esta rama, y las otras tres redes no lo cubren (ver el comentario largo
-      # dentro del script).
+      # Va DESPUES de `npm run build`: lee .next/. Vigila que ninguna pagina
+      # quede prerenderizada (un HTML de build no puede llevar el nonce de la CSP).
       - name: Verificar que no hay paginas prerenderizadas
         run: npm run verificar:render
+
+      - name: Registros para diagnosticar el fallo
+        if: failure()
+        run: |
+          for f in logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"
+          done
+          echo "::group::docker compose"
+          docker compose --env-file .env.docker ps
+          docker compose --env-file .env.docker logs --tail 100
+          echo "::endgroup::"

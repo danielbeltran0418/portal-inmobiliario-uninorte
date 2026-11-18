@@ -22,3 +22,6 @@ supabase/.branches/
 
 # Entorno local de docker-compose (secretos)
 .env.docker
+
+# Registros de los procesos en segundo plano de la CI
+logs/
