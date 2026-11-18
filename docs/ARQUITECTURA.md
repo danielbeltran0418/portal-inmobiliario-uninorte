@@ -240,21 +240,30 @@ flowchart LR
 
 ## 4. Despliegue
 
-Una sola máquina Windows. Docker Desktop (sobre WSL2) corre la infraestructura y
-la GPU llega a Ollama. Los procesos de Node corren en el host. Todos los puertos
-escuchan solo en `127.0.0.1`.
+Una sola máquina Windows. Docker Desktop (sobre WSL2) corre todo con
+`npm run portal:arriba` (perfil `completo` de `docker-compose.yml`), y la GPU llega
+a Ollama. Todos los puertos escuchan solo en `127.0.0.1`.
+
+La app, los workers, el programador, el servidor WebSocket y el indexador comparten
+una imagen (`Dockerfile`). Dentro de esos contenedores, `infra/app/arrancar.sh`
+reenvía los puertos de `127.0.0.1` a cada servicio, así que `.env.local` sirve igual
+dentro y fuera de Docker, y la URL de Supabase es la misma para el navegador y el
+servidor. Delante de la app va un nginx (`web`) que escribe la IP real del cliente
+en `X-Ip-Cliente`; el límite de intentos por IP la necesita en producción.
+
+Para desarrollar, `npm run infra:arriba` levanta solo la infraestructura, y la app
+y los procesos se corren en el host (`npm run dev`, `npm run workers`, etc.).
 
 ```mermaid
 flowchart TB
     subgraph host["Equipo Windows 11 · 127.0.0.1"]
-        subgraph node["Procesos Node en el host"]
-            next["next dev · :3000"]
+        subgraph docker["Docker Desktop (WSL2) · proyecto portal-uninorte"]
+            web["web nginx:1.27<br/>:3000 → 80"]
+            next["app · next start"]
             wk["workers"]
             pg2["programador"]
             wsp["tiempo-real · :56380"]
-        end
-
-        subgraph docker["Docker Desktop (WSL2) · proyecto portal-uninorte"]
+            idx["ia-modelos + ia-indexar (una vez)"]
             gw["gateway nginx:1.27<br/>:56321 → 80"]
             auth["gotrue v2.197.0"]
             rest["postgrest v14.18"]
@@ -270,8 +279,10 @@ flowchart TB
 
     nube[("Cloudflare R2<br/>portal-uninorte-fotos")]
 
+    web --> next
     next --> gw & mq & ol
     wk --> gw & mq & ol & mp
+    idx --> ol & gw & mq
     pg2 --> mq
     wsp --> mq
     gw --> auth & rest

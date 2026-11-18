@@ -8,6 +8,37 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage) + TypeScript
 
 ---
 
+## Arranque en un comando (proyecto Uninorte)
+
+Con Docker Desktop arrancado y `npm install` hecho:
+
+```bash
+npm run portal:arriba
+```
+
+Ese comando genera `.env.local` y `.env.docker` si no existen, construye la
+imagen de la aplicación y levanta todo:
+
+- la infraestructura: Postgres, auth, la API, RabbitMQ, Ollama y Mailpit;
+- la app en http://127.0.0.1:3000;
+- los workers, el programador y el servidor WebSocket;
+- la carga inicial del RAG: los modelos de Ollama y los índices de pgvector.
+
+La primera vez tarda bastante: descarga ~6 GB de modelos y construye la imagen.
+Las fotos usan Cloudflare R2: sin las claves `R2_*` en `.env.local`
+(`docs/R2.md`), el portal funciona, pero no se pueden subir fotos.
+
+| Comando | Para qué |
+|---|---|
+| `npm run portal:logs` | ver los registros de la app y sus procesos |
+| `npm run portal:abajo` | detener todo (los datos se conservan) |
+| `npm run infra:arriba` | solo la infraestructura, para desarrollar con `npm run dev` |
+
+Después de cambiar el código, `npm run portal:arriba` vuelve a construir la imagen.
+No se puede usar a la vez que `npm run dev`: los dos usan el puerto 3000.
+
+---
+
 ## 1. Requisitos
 
 | Herramienta | Version | Para que |
