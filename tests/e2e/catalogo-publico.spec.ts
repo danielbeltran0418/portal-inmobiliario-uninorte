@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   // columna de `propiedades`.
   const { error: eUbicacion } = await admin.from('propiedades_ubicacion').insert({ propiedad_id: propiedad, direccion: 'DIRECCION SECRETA E2E' })
   if (eUbicacion) throw eUbicacion
-  ruta = `${usuario}/${propiedad}/foto.webp`
+  ruta = `${usuario}/${propiedad}/${randomUUID()}.webp`
   const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background: '#427166' } }).webp().toBuffer()
   // Fotos en Cloudflare R2 (Fase 1). Sin R2 configurado solo se crea la fila.
   await subirFotoPrueba(ruta, bytes)

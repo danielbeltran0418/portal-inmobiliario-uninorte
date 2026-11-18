@@ -9,6 +9,17 @@ import { ErrorAlmacen } from '../src/lib/almacenamiento/tipos'
 
 const CONTENIDO = new TextEncoder().encode(`verificacion-r2 ${new Date().toISOString()}`)
 
+/**
+ * Causa legible de un fallo de R2: nombre del error, estado HTTP y el mensaje
+ * de R2 (p. ej. "Credential access key has length 34, should be 32"). Los
+ * mensajes de R2 no incluyen las claves.
+ */
+function motivo(error: unknown): string {
+  const causa = (error as { cause?: { name?: string; message?: string; $metadata?: { httpStatusCode?: number } } })?.cause
+  if (!causa) return error instanceof Error ? error.message : 'error desconocido'
+  return `${causa.name ?? 'Error'}, HTTP ${causa.$metadata?.httpStatusCode ?? '?'}: ${String(causa.message ?? '').slice(0, 160)}`
+}
+
 function paso(nombre: string, ok: boolean, detalle = ''): void {
   console.log(`${ok ? 'OK   ' : 'FALLA'} ${nombre}${detalle ? ` (${detalle})` : ''}`)
   if (!ok) process.exit(1)
@@ -27,7 +38,13 @@ async function main(): Promise<void> {
   const ruta = `${randomUUID()}/${randomUUID()}/${randomUUID()}.webp`
   try {
     await almacen.subir(ruta, CONTENIDO, 'image/webp')
-    paso('subir', true)
+  } catch (e) {
+    // Si la subida falla no hay nada que borrar: se informa ESTE paso, con el
+    // código y el estado HTTP de R2 (nunca las claves).
+    paso('subir', false, motivo(e))
+  }
+  paso('subir', true)
+  try {
     paso('existe', await almacen.existe(ruta))
 
     const url = await almacen.firmarLectura(ruta, 60)

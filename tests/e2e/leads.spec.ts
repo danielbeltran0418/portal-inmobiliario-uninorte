@@ -71,7 +71,7 @@ test.beforeAll(async () => {
   // Una propiedad publicada exige al menos una imagen (trigger
   // propiedades_exigir_imagen, SP3). La foto va a R2 si esta configurado; si
   // no, basta la fila (la ficha muestra el hueco de la foto).
-  rutaStorage = `${vendedorId}/${propiedadId}/foto.webp`
+  rutaStorage = `${vendedorId}/${propiedadId}/${randomUUID()}.webp`
   const bytes = await sharp({
     create: { width: 80, height: 60, channels: 3, background: '#5a7d6b' },
   }).webp().toBuffer()

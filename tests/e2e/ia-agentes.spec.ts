@@ -80,7 +80,7 @@ test.beforeAll(async () => {
   propiedadId = propiedad!.id as string
   rutaFicha = `/${barrio.slug}/${SLUG}`
 
-  rutaStorage = `${vendedorId}/${propiedadId}/foto.webp`
+  rutaStorage = `${vendedorId}/${propiedadId}/${randomUUID()}.webp`
   const bytes = await sharp({
     create: { width: 80, height: 60, channels: 3, background: '#3b82f6' },
   })
