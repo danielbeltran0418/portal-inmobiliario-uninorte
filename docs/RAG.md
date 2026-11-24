@@ -35,14 +35,21 @@ mucho más lento.
 
 Las dos tablas tienen RLS sin políticas y ningún privilegio para `anon` ni
 `authenticated`. La lectura pública pasa por `buscar_propiedades_semanticas()`
-(solo ids y similitud de propiedades **publicadas**) y `buscar_conocimiento()`
-(texto de los fragmentos). Ninguna devuelve el vector.
+(solo ids y similitud de propiedades **publicadas**), `buscar_propiedades_parecidas()`
+(lo mismo, pero parecidas a otra propiedad publicada, usando su vector guardado)
+y `buscar_conocimiento()` (texto de los fragmentos). Ninguna devuelve el vector.
 
 ## Dónde se usa
 
 1. **Asistente (RAG):** con cada mensaje del comprador, `recuperarContexto()`
-   trae hasta 3 fragmentos de conocimiento y hasta 3 propiedades parecidas de la
-   misma operación. Se agregan al prompt como "contexto recuperado", marcado
+   trae hasta 3 fragmentos de conocimiento parecidos al mensaje y hasta 3
+   propiedades parecidas a **la propiedad** (no a la pregunta: "¿hay algo más
+   barato?" no se parece a ninguna ficha), de la misma operación. Si no hay
+   alternativas, el prompt lo dice explícitamente ("NINGUNA disponible"). Antes
+   de guardar la respuesta, `src/lib/ia/salvaguarda.ts` comprueba que cada enlace
+   y cada precio salga de la ficha, de la lista real o del mensaje del comprador;
+   si no, la cambia por una respuesta segura. El modelo local (qwen2.5:7b)
+   inventaba propiedades con enlaces falsos aunque el prompt lo prohibiera. Se agregan al prompt como "contexto recuperado", marcado
    como datos y no como instrucciones. Los títulos de otras propiedades los
    escriben otros vendedores, así que van saneados en una sola línea.
 2. **Buscador:** el texto libre del catálogo ("apartamento iluminado cerca de la

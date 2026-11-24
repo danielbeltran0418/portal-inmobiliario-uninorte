@@ -73,17 +73,19 @@ describe('recuperarContexto', () => {
     avisoConsola.mockRestore()
   })
 
-  it('pasa p_excluir con la propiedad actual y los umbrales de similitud', async () => {
+  it('busca las alternativas parecidas a la PROPIEDAD, no a la pregunta, con los umbrales de similitud', async () => {
+    // "¿Hay algo más barato?" no se parece a ninguna ficha: buscar alternativas
+    // con el embedding de la pregunta no trae nada y el modelo las inventaba.
     const { db, rpc } = clienteFalso({ similares: [], conocimiento: [] })
 
     await recuperarContexto(db, OPCIONES)
 
-    expect(rpc).toHaveBeenCalledWith('buscar_propiedades_semanticas', {
-      p_embedding: '[0.1,0.2]',
+    expect(rpc).toHaveBeenCalledWith('buscar_propiedades_parecidas', {
+      p_propiedad_id: 'prop-1',
       p_limite: 50,
       p_similitud_min: SIMILITUD_MIN_ALTERNATIVAS,
-      p_excluir: 'prop-1',
     })
+    expect(rpc).not.toHaveBeenCalledWith('buscar_propiedades_semanticas', expect.anything())
     expect(rpc).toHaveBeenCalledWith('buscar_conocimiento', {
       p_embedding: '[0.1,0.2]',
       p_limite: 3,
@@ -199,12 +201,23 @@ describe('recuperarContexto', () => {
     expect(from).not.toHaveBeenCalled()
   })
 
-  it('si calcularEmbedding lanza, devuelve CONTEXTO_VACIO y no propaga el error', async () => {
+  it('si calcularEmbedding lanza, no hay conocimiento pero las alternativas igual llegan (no dependen de Ollama)', async () => {
+    vi.mocked(calcularEmbedding).mockRejectedValue(new Error('Ollama caído'))
+    const { db, rpc } = clienteFalso({ similares: [{ propiedad_id: 'a', similitud: 0.7 }], filas: [filasPublicadas[0]] })
+
+    const contexto = await recuperarContexto(db, OPCIONES)
+
+    expect(contexto.conocimiento).toEqual([])
+    expect(contexto.alternativas.map((a) => a.titulo)).toEqual(['Casa A'])
+    expect(rpc).not.toHaveBeenCalledWith('buscar_conocimiento', expect.anything())
+    expect(avisoConsola).toHaveBeenCalled()
+  })
+
+  it('si todo falla, devuelve CONTEXTO_VACIO y no propaga el error', async () => {
     vi.mocked(calcularEmbedding).mockRejectedValue(new Error('Ollama caído'))
     const { db, rpc } = clienteFalso()
+    rpc.mockRejectedValue(new Error('base caída'))
 
     await expect(recuperarContexto(db, OPCIONES)).resolves.toEqual(CONTEXTO_VACIO)
-    expect(rpc).not.toHaveBeenCalled()
-    expect(avisoConsola).toHaveBeenCalled()
   })
 })

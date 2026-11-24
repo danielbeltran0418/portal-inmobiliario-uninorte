@@ -5,6 +5,7 @@ import { ejecutarInferenciaIA } from './cliente';
 import { HERRAMIENTAS_IA, MensajeHistorial } from './tipos';
 import { MENSAJE_CONCURRENCIA } from './limites';
 import { recuperarContexto } from '@/lib/rag/contexto';
+import { verificarRespuesta } from './salvaguarda';
 import { publicarEvento } from '@/lib/colas/publicador';
 
 export interface ResultadoDespacho {
@@ -173,6 +174,16 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
       errInferencia instanceof Error ? errInferencia.message : String(errInferencia)
     );
   }
+
+  // 5b. Salvaguarda: ningún enlace ni precio que no salga de la ficha, de las
+  // alternativas reales o del mensaje del comprador llega a guardarse.
+  const verificada = verificarRespuesta(respuestaTexto, {
+    propiedad: { precio: ficha.precio },
+    alternativas: contexto.alternativas,
+    mensajeComprador: lead.mensaje ?? '',
+  });
+  if (verificada.reemplazada) console.warn('[IA] Respuesta reemplazada por la salvaguarda (datos no confirmados).');
+  respuestaTexto = verificada.texto;
 
   // 6. Insertar respuesta del agente en mensajes_ia
   await admin.from('mensajes_ia').insert({
