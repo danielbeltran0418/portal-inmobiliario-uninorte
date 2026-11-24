@@ -78,11 +78,21 @@ describe('SP6 — Límites de abuso del chat con IA (en la base)', () => {
     expect(ultimo?.contenido).toMatch(/transferido tu historial/);
   });
 
-  it('4. superar 15000 tokens cierra la conversacion', async () => {
+  it('4. superar 80000 tokens cierra la conversacion; 16000 (4 turnos con acciones) todavía no', async () => {
+    // Con acciones, cada respuesta son 2 o 3 llamadas al modelo y cada una
+    // reenvía el prompt: el tope viejo (15000, pensado para APIs de pago) se
+    // agotaba en 4 mensajes y nadie llegaba a agendar (20261124000200).
+    const enCurso = await conversacion();
+    await insertarMensajeDirecto({
+      conversacionId: enCurso.id, compradorId: enCurso.comprador.id, vendedorId: enCurso.vendedor.id,
+      emisor: 'agente_ia', contenido: 'larga', tokensEntrada: 15800, tokensSalida: 200,
+    });
+    expect((await registrar(enCurso.id, enCurso.comprador.id)).data).toBe('ok');
+
     const { id, comprador, vendedor } = await conversacion();
     await insertarMensajeDirecto({
       conversacionId: id, compradorId: comprador.id, vendedorId: vendedor.id,
-      emisor: 'agente_ia', contenido: 'larga', tokensEntrada: 10000, tokensSalida: 5000,
+      emisor: 'agente_ia', contenido: 'larga', tokensEntrada: 78000, tokensSalida: 2000,
     });
     expect((await registrar(id, comprador.id)).data).toBe('tope_tokens');
   });

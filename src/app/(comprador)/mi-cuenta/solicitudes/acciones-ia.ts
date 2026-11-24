@@ -20,6 +20,14 @@ export interface ResultadoMensajeComprador {
  */
 const LARGO_MAXIMO_MENSAJE = 500
 
+/**
+ * Si el modelo no deja texto útil (solo pidió herramientas o narró la
+ * llamada). Antes era "Mensaje procesado con éxito.", que no le dice nada al
+ * comprador.
+ */
+const RESPALDO_SIN_TEXTO =
+  'Recibí tu mensaje, pero no pude completar la respuesta. ¿Puedes repetirme qué necesitas o qué horario te sirve?'
+
 export async function enviarMensajeComprador(
   conversacionId: string,
   contenido: string,
@@ -86,11 +94,19 @@ export async function enviarMensajeComprador(
         codigo: 'IA_TOPE_TURNOS',
       }
     }
+    if (errObj.codigo === 'IA_TOPE_TOKENS') {
+      return {
+        ok: false,
+        error: 'Esta conversación llegó a su límite. El propietario ya tiene tu solicitud y puede contactarte directamente.',
+        codigo: 'IA_TOPE_TOKENS',
+      }
+    }
     // Solo los errores de limite traen un mensaje pensado para el comprador.
     // Cualquier otro (por ejemplo, un fallo de la base al contar mensajes)
-    // lleva detalles internos que no deben llegar al navegador.
+    // lleva detalles internos que no deben llegar al navegador. El código
+    // interno ("[IA_...]") tampoco: es para los registros, no para el comprador.
     if (errObj.codigo?.startsWith('IA_')) {
-      return { ok: false, error: errObj.message ?? 'Límite excedido' }
+      return { ok: false, error: errObj.message?.replace(/^\[[A-Z0-9_]+\]\s*/, '') ?? 'Límite excedido' }
     }
     console.error('[IA] Error al verificar limites de la conversacion:', err)
     return { ok: false, error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en un momento.' }
@@ -103,8 +119,6 @@ export async function enviarMensajeComprador(
   let respuestaTexto = 'He recibido tu mensaje. Estamos procesando tu solicitud.'
   try {
     const { construirSystemPrompt, lugarDeBarrio } = await import('@/lib/ia/prompts')
-    const { ejecutarInferenciaIA } = await import('@/lib/ia/cliente')
-    const { HERRAMIENTAS_IA } = await import('@/lib/ia/tipos')
 
     // Obtener propiedad
     const { data: prop } = await admin
@@ -151,30 +165,24 @@ export async function enviarMensajeComprador(
       })),
     ]
 
-    const respuestaIA = await ejecutarInferenciaIA(mensajesInferencia, HERRAMIENTAS_IA)
+    // Con herramientas EJECUTADAS (disponibilidad, proponer cita, calificar).
+    // El vendedor y la conversación salen de la fila verificada arriba, nunca
+    // de los argumentos del modelo.
+    const { responderConHerramientas } = await import('@/lib/ia/conversar')
+    const turno = await responderConHerramientas(mensajesInferencia, {
+      conversacionId,
+      vendedorId: conv.vendedor_id,
+    })
     // Salvaguarda: ningún enlace ni precio que no salga de la ficha, de las
     // alternativas reales o de lo que escribió el comprador llega a guardarse.
     const { verificarRespuesta } = await import('@/lib/ia/salvaguarda')
-    const verificada = verificarRespuesta(respuestaIA.texto || 'Mensaje procesado con éxito.', {
+    const verificada = verificarRespuesta(turno.texto ?? RESPALDO_SIN_TEXTO, {
       propiedad: { precio: ficha.precio },
       alternativas: contexto.alternativas,
       mensajeComprador: (historial ?? []).filter((h) => h.emisor !== 'agente_ia').map((h) => h.contenido).join('\n'),
     })
     if (verificada.reemplazada) console.warn('[IA] Respuesta reemplazada por la salvaguarda (datos no confirmados).')
     respuestaTexto = verificada.texto
-
-    // Si hubo tool_calls de agendamiento
-    for (const tc of respuestaIA.tool_calls) {
-      if (tc.function.name === 'solicitar_agendamiento' || tc.function.name === 'proponer_cita') {
-        try {
-          const args = JSON.parse(tc.function.arguments)
-          const { procesarSolicitudFranja } = await import('@/lib/ia/agendamiento')
-          await procesarSolicitudFranja(conversacionId, args.franja_inicio_iso)
-        } catch (e) {
-          console.warn('[IA] Error procesando tool agendamiento:', e)
-        }
-      }
-    }
 
     // Insertar respuesta del agente
     await admin.from('mensajes_ia').insert({
@@ -183,9 +191,10 @@ export async function enviarMensajeComprador(
       vendedor_id: conv.vendedor_id,
       emisor: 'agente_ia',
       contenido: respuestaTexto,
-      tokens_entrada: respuestaIA.tokens.prompt_tokens,
-      tokens_salida: respuestaIA.tokens.completion_tokens,
-      modelo: respuestaIA.modeloUtilizado,
+      tokens_entrada: turno.tokens.entrada,
+      tokens_salida: turno.tokens.salida,
+      modelo: turno.modelo,
+      tool_calls: turno.herramientas.length > 0 ? JSON.stringify(turno.herramientas) : null,
     })
   } catch (errInferencia) {
     console.warn('[IA] Error en inferencia de respuesta:', errInferencia)

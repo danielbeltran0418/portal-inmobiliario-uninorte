@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { SendHorizontal, Sparkles } from 'lucide-react'
 import { enviarMensajeComprador } from '@/app/(comprador)/mi-cuenta/solicitudes/acciones-ia'
 
@@ -10,6 +10,14 @@ export interface MensajeChat {
   contenido: string
   creado_en: string
 }
+
+/**
+ * Cuánto se espera la respuesta del asistente a un mensaje del comprador antes
+ * de dejar de mostrar "escribiendo" y volver a habilitar el envío (por si el
+ * worker falló). Una respuesta con herramientas tarda unos segundos; la primera
+ * del día, más, porque el modelo se carga en la GPU.
+ */
+const ESPERA_MAXIMA_RESPUESTA_MS = 90_000
 
 interface Props {
   conversacionId: string
@@ -43,9 +51,24 @@ export function ChatLeadIA({
 
   const limiteAlcanzado = mensajes.filter((m) => m.emisor === 'comprador').length >= 10
 
+  // El primer mensaje (el del formulario de contacto) lo responde el worker en
+  // segundo plano, no esta pantalla: si el último mensaje es del comprador, el
+  // asistente está respondiendo. Sin esto el comprador veía su mensaje sin
+  // respuesta, escribía otra vez y recibía dos respuestas.
+  const ultimo = mensajes[mensajes.length - 1]
+  const ultimoEsDelComprador = ultimo?.emisor === 'comprador'
+  const [esperaVencida, setEsperaVencida] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ultimo || !ultimoEsDelComprador) return
+    const restante = ESPERA_MAXIMA_RESPUESTA_MS - (Date.now() - new Date(ultimo.creado_en).getTime())
+    const temporizador = setTimeout(() => setEsperaVencida(ultimo.id), Math.max(0, restante))
+    return () => clearTimeout(temporizador)
+  }, [ultimo, ultimoEsDelComprador])
+  const esperandoRespuesta = isPending || (ultimoEsDelComprador && esperaVencida !== ultimo?.id)
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!texto.trim() || isPending || limiteAlcanzado) return
+    if (!texto.trim() || esperandoRespuesta || limiteAlcanzado) return
 
     const mensajeUsuario = texto.trim()
     setTexto('')
@@ -74,6 +97,8 @@ export function ChatLeadIA({
         ])
       } else if (!res.ok) {
         setError(res.error ?? 'Error enviando mensaje')
+        // No va a llegar respuesta a este mensaje: deja de esperarla.
+        setEsperaVencida(optimista.id)
       }
     })
   }
@@ -145,9 +170,9 @@ export function ChatLeadIA({
                 </div>
               )
             })}
-            {isPending && (
+            {esperandoRespuesta && (
               <p role="status" className="text-xs text-tinta-tenue" data-testid="asistente-escribiendo">
-                Asistente escribiendo…
+                El asistente está escribiendo…
               </p>
             )}
           </div>
@@ -170,14 +195,14 @@ export function ChatLeadIA({
                 onChange={(e) => setTexto(e.target.value)}
                 placeholder="Escribe tu pregunta o solicita un horario de visita..."
                 maxLength={500}
-                disabled={isPending}
+                disabled={esperandoRespuesta}
                 aria-label="Escribe tu mensaje"
                 data-testid="input-mensaje-chat"
                 className="min-w-0 flex-1 rounded-xl border border-linea bg-fondo px-4 py-2.5 text-base text-tinta placeholder:text-tinta-tenue focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/25"
               />
               <button
                 type="submit"
-                disabled={isPending || !texto.trim()}
+                disabled={esperandoRespuesta || !texto.trim()}
                 data-testid="boton-enviar-chat"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca text-marca-contraste transition-colors hover:bg-marca-fuerte disabled:cursor-not-allowed disabled:opacity-40"
               >

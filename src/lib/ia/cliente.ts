@@ -66,6 +66,12 @@ export async function ejecutarInferenciaIA(
     payload.tools = herramientas;
     payload.tool_choice = 'auto';
   }
+  if (opciones.esquemaRespuesta) {
+    payload.response_format = {
+      type: 'json_schema',
+      json_schema: { name: 'respuesta', schema: opciones.esquemaRespuesta },
+    };
+  }
 
   let res: Response;
   try {
