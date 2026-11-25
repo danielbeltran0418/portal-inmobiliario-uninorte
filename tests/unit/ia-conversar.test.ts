@@ -17,6 +17,7 @@ import {
   diaMencionado,
   ejecutarHerramienta,
   horaMencionada,
+  periodoMencionado,
   limpiarNarracionHerramientas,
   responderConHerramientas,
 } from '@/lib/ia/conversar'
@@ -216,6 +217,92 @@ describe('horaMencionada y diaMencionado (lo que pidió el comprador, sin depend
     expect(diaMencionado('Sábado a las 9')).toBe('sábado')
     expect(diaMencionado('me sirve el martes')).toBe('martes')
     expect(diaMencionado('¿qué horarios tienen?')).toBeNull()
+  })
+})
+
+describe('periodo del día ("en la mañana")', () => {
+  it.each([
+    ['lunes en la mañana no hay disponible', 'mañana'],
+    ['¿por la tarde el jueves?', 'tarde'],
+    ['en la noche', 'noche'],
+    ['el martes temprano en la manana', 'mañana'],
+    ['¿qué horarios tienen?', null],
+  ])('%s → %s', (texto, periodo) => {
+    expect(periodoMencionado(texto)).toBe(periodo)
+  })
+
+  it('consultar con periodo filtra por la hora de Colombia y devuelve un resumen ya redactado', async () => {
+    // Lunes 30 nov: 8, 9 a. m. (13:00Z, 14:00Z) y 2 p. m. (19:00Z).
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue([
+      { inicio: '2026-11-30T13:00:00Z', fin: '2026-11-30T14:00:00Z' },
+      { inicio: '2026-11-30T14:00:00Z', fin: '2026-11-30T15:00:00Z' },
+      { inicio: '2026-11-30T19:00:00Z', fin: '2026-11-30T20:00:00Z' },
+    ])
+    const r = (await ejecutarHerramienta(llamada('consultar_disponibilidad', { dia: 'lunes', periodo: 'mañana' }), CONTEXTO)) as {
+      franjas: { etiqueta: string }[]
+      resumen: string
+    }
+    expect(r.franjas.map((f) => f.etiqueta)).toEqual(['lunes, 30 de noviembre, 8:00 a. m.', 'lunes, 30 de noviembre, 9:00 a. m.'])
+    // qwen2.5:7b respondió "no hay en la mañana" con estas franjas delante: el resumen lo dice por él.
+    expect(r.resumen).toMatch(/^SÍ hay 2 franjas libres el lunes en la mañana:/)
+
+    const noche = (await ejecutarHerramienta(llamada('consultar_disponibilidad', { dia: 'lunes', periodo: 'noche' }), CONTEXTO)) as { resumen: string }
+    expect(noche.resumen).toMatch(/^NO hay franjas libres el lunes en la noche/)
+  })
+
+  it('si el comprador dijo "por la tarde" sin hora, se ignora la hora que se inventa el modelo', async () => {
+    // Salida real de qwen2.5:7b ante "¿y el jueves por la tarde?": hora "16:00".
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue([])
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'consultar_disponibilidad', mensaje: '', dia: 'jueves', hora: '16:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'No hay.' }))
+
+    const r = await responderConHerramientas(
+      [{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: '¿y el jueves por la tarde?' }],
+      CONTEXTO,
+    )
+
+    expect(r.herramientas[0]!.argumentos).toEqual({ dia: 'jueves', periodo: 'tarde' })
+  })
+
+  it('si la respuesta promete la lista y la corta ("…con su etiqueta:"), el código la completa con las franjas reales', async () => {
+    // Salida real de qwen2.5:7b: "Tenemos 8 franjas libres… Aquí te las presento con su etiqueta correspondiente:" y nada más.
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue([
+      { inicio: '2026-11-26T17:00:00Z', fin: '2026-11-26T18:00:00Z' },
+      { inicio: '2026-11-26T18:00:00Z', fin: '2026-11-26T19:00:00Z' },
+    ])
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'consultar_disponibilidad', mensaje: '', dia: 'jueves', periodo: 'tarde' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Tenemos 2 franjas libres el jueves en la tarde. Aquí te las presento:' }))
+
+    const r = await responderConHerramientas(
+      [{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: '¿y el jueves por la tarde?' }],
+      CONTEXTO,
+    )
+
+    expect(r.texto).toBe(
+      'Tenemos 2 franjas libres el jueves en la tarde. Aquí te las presento:\n- jueves, 26 de noviembre, 12:00 p. m.\n- jueves, 26 de noviembre, 1:00 p. m.',
+    )
+  })
+
+  it('una respuesta que termina en ":" sin consulta previa no se toca (caso negativo)', async () => {
+    inferir.mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Esto es lo que necesito saber:' }))
+    const r = await responderConHerramientas(BASE, CONTEXTO)
+    expect(r.texto).toBe('Esto es lo que necesito saber:')
+  })
+
+  it('el periodo que escribió el comprador se completa aunque el modelo lo omita', async () => {
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue([{ inicio: '2026-11-30T13:00:00Z', fin: '2026-11-30T14:00:00Z' }])
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'consultar_disponibilidad', mensaje: '', dia: 'lunes' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Sí, el lunes 30 a las 8:00 a. m.' }))
+
+    const r = await responderConHerramientas(
+      [{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: 'lunes en la mañana no hay disponible' }],
+      CONTEXTO,
+    )
+
+    expect(r.herramientas[0]!.argumentos).toEqual({ dia: 'lunes', periodo: 'mañana' })
   })
 })
 

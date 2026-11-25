@@ -5,6 +5,7 @@ import { calificarLeadConversacion } from './calificacion';
 import { claveDia, claveHora, formatearDia, formatearFechaHora } from '@/lib/fechas/formato';
 import {
   DIAS_SEMANA,
+  PERIODOS_DIA,
   ErrorIA,
   EsquemaCalificarLead,
   EsquemaConsultarDisponibilidad,
@@ -87,7 +88,7 @@ export function limpiarNarracionHerramientas(texto: string): string {
 
 const ACCION_RESPONDER = 'responder';
 /** Argumentos que el esquema admite; "" o 0 significan "no aplica". */
-const CAMPOS_ARGUMENTOS = ['dia', 'hora', 'dias', 'inicio_iso', 'decision', 'razon'] as const;
+const CAMPOS_ARGUMENTOS = ['dia', 'hora', 'periodo', 'dias', 'inicio_iso', 'decision', 'razon'] as const;
 
 /** Esquema de cada respuesta del modelo: solo admite las acciones permitidas en esa ronda. */
 export function esquemaTurno(permitidas: string[]): Record<string, unknown> {
@@ -97,6 +98,7 @@ export function esquemaTurno(permitidas: string[]): Record<string, unknown> {
       accion: { type: 'string', enum: permitidas },
       mensaje: { type: 'string' },
       dia: { type: 'string', enum: ['', ...DIAS_SEMANA] },
+      periodo: { type: 'string', enum: ['', ...PERIODOS_DIA] },
       hora: { type: 'string' },
       dias: { type: 'integer' },
       inicio_iso: { type: 'string' },
@@ -110,7 +112,7 @@ export function esquemaTurno(permitidas: string[]): Record<string, unknown> {
 const INSTRUCCIONES_FORMATO = `### FORMATO DE RESPUESTA (OBLIGATORIO)
 Responde SIEMPRE con un objeto JSON con "accion" y "mensaje":
 - "responder": "mensaje" es lo que le escribes al comprador, en texto plano (sin HTML ni markdown). Es lo único que el comprador lee.
-- "consultar_disponibilidad": consulta las franjas libres del propietario. Si el comprador pidió un día de la semana, ponlo en "dia" (por ejemplo "martes"); si pidió una hora, ponla en "hora" en formato 24 h (por ejemplo "16:00" para las 4 de la tarde). Deja "mensaje" vacío.
+- "consultar_disponibilidad": consulta las franjas libres del propietario. Si el comprador pidió un día de la semana, ponlo en "dia" (por ejemplo "martes"); si pidió una hora, ponla en "hora" en formato 24 h (por ejemplo "16:00" para las 4 de la tarde); si pidió una parte del día, ponla en "periodo" ("mañana", "tarde" o "noche"). Si el resultado trae "resumen", respóndele al comprador lo que dice. Deja "mensaje" vacío.
 - "proponer_cita": SOLO cuando el comprador ya confirmó una franja concreta. Pon en "inicio_iso" el inicio_iso EXACTO de esa franja, tal como lo devolvió consultar_disponibilidad. Deja "mensaje" vacío.
 - "calificar_lead": pon "decision" ("aceptado" o "descartado") y "razon". Deja "mensaje" vacío.
 Tras cada acción recibirás su RESULTADO INTERNO; con él decide la siguiente acción o responde al comprador. Nunca le afirmes al comprador que un horario está libre sin haberlo consultado, ni que una visita quedó confirmada, agendada o reservada si proponer_cita no lo devolvió en este mismo turno: antes de eso, solo está disponible.`;
@@ -180,6 +182,33 @@ export function horaMencionada(texto: string): string | null {
   return `${String(hora).padStart(2, '0')}:${String(minutos).padStart(2, '0')}`;
 }
 
+/**
+ * qwen2.5:7b a veces anuncia la lista ("Aquí te las presento:") y termina ahí.
+ * Si la respuesta acaba en ":" y en este turno se consultó la disponibilidad,
+ * se completa con las franjas reales de esa consulta. Sin consulta, no se toca.
+ */
+function completarListaCortada(texto: string, herramientas: HerramientaEjecutada[]): string {
+  if (!texto.trimEnd().endsWith(':')) return texto;
+  const consulta = [...herramientas].reverse().find((h) => h.nombre === 'consultar_disponibilidad');
+  const franjas = (consulta?.resultado as { franjas?: { etiqueta: string }[] } | undefined)?.franjas ?? [];
+  if (franjas.length === 0) return texto;
+  return `${texto.trimEnd()}\n${franjas.map((f) => `- ${f.etiqueta}`).join('\n')}`;
+}
+
+/** Parte del día que nombró el comprador ("en la mañana", "por la tarde"), o null. */
+export function periodoMencionado(texto: string): (typeof PERIODOS_DIA)[number] | null {
+  const m = /\b(?:en|por|de) la (mañana|manana|tarde|noche)\b/i.exec(texto);
+  if (!m) return null;
+  const p = m[1]!.toLowerCase();
+  return p === 'manana' ? 'mañana' : (p as (typeof PERIODOS_DIA)[number]);
+}
+
+/** Si la franja cae en esa parte del día, en hora de Colombia. */
+function enPeriodo(inicio: string, periodo: (typeof PERIODOS_DIA)[number]): boolean {
+  const hora = Number(claveHora(inicio).slice(0, 2));
+  return periodo === 'mañana' ? hora < 12 : periodo === 'tarde' ? hora >= 12 && hora < 18 : hora >= 18;
+}
+
 /** Día de la semana que nombró el comprador (con o sin tilde), o null. */
 export function diaMencionado(texto: string): (typeof DIAS_SEMANA)[number] | null {
   const t = texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -191,14 +220,15 @@ export function diaMencionado(texto: string): (typeof DIAS_SEMANA)[number] | nul
  * confirma ("sí, confírmala"), el anterior que nombró una hora. Así no se
  * reutiliza una hora vieja cuando cambia de idea ("mejor el jueves").
  */
-export function pedidoDelComprador(mensajes: MensajeHistorial[]): { dia: string | null; hora: string | null } {
+export function pedidoDelComprador(
+  mensajes: MensajeHistorial[]
+): { dia: string | null; hora: string | null; periodo: string | null } {
   const delComprador = mensajes.filter((m) => m.rol === 'user').map((m) => m.contenido).reverse();
   const ultimo = delComprador[0] ?? '';
-  if (diaMencionado(ultimo) || horaMencionada(ultimo)) {
-    return { dia: diaMencionado(ultimo), hora: horaMencionada(ultimo) };
-  }
+  const de = (t: string) => ({ dia: diaMencionado(t), hora: horaMencionada(t), periodo: periodoMencionado(t) });
+  if (diaMencionado(ultimo) || horaMencionada(ultimo) || periodoMencionado(ultimo)) return de(ultimo);
   const conHora = delComprador.find((t) => horaMencionada(t) !== null);
-  return conHora ? { dia: diaMencionado(conHora), hora: horaMencionada(conHora) } : { dia: null, hora: null };
+  return conHora ? de(conHora) : { dia: null, hora: null, periodo: null };
 }
 
 const franjaComoDato = (f: { inicio: string }) => ({ inicio_iso: f.inicio, etiqueta: formatearFechaHora(f.inicio) });
@@ -248,17 +278,32 @@ export async function ejecutarHerramienta(
         const a = EsquemaConsultarDisponibilidad.safeParse(argumentos ?? {});
         if (!a.success) return { error: 'Argumentos inválidos para consultar_disponibilidad.' };
         const todas = await obtenerFranjasLibresVendedor(contexto.vendedorId, a.data.dias);
-        const { dia, hora } = a.data;
-        // El día de la semana se mira en hora de Colombia (formatearDia).
-        const franjas = dia ? todas.filter((f) => formatearDia(f.inicio).startsWith(dia)) : todas;
+        const { dia, hora, periodo } = a.data;
+        // Día y parte del día se miran en hora de Colombia.
+        const franjas = todas
+          .filter((f) => !dia || formatearDia(f.inicio).startsWith(dia))
+          .filter((f) => !periodo || enPeriodo(f.inicio, periodo));
+        // "el lunes en la mañana": cómo se nombra lo que pidió, para el resumen.
+        const pedido = [dia ? `el ${dia}` : '', periodo ? `en la ${periodo}` : ''].filter(Boolean).join(' ');
         if (franjas.length === 0) {
           return {
             franjas: [],
-            mensaje: dia
-              ? `El propietario no tiene horarios disponibles el ${dia} en los próximos ${a.data.dias} días. Dilo y ofrece consultar otro día.`
+            ...(pedido ? { resumen: `NO hay franjas libres ${pedido} en los próximos ${a.data.dias} días.` } : {}),
+            mensaje: pedido
+              ? `El propietario no tiene horarios disponibles ${pedido} en los próximos ${a.data.dias} días. Dilo y ofrece consultar otro día u hora.`
               : `El propietario no tiene horarios disponibles en los próximos ${a.data.dias} días. Dilo con honestidad y no propongas horarios.`,
           };
         }
+        // Con un pedido concreto, el resultado trae la respuesta ya redactada:
+        // qwen2.5:7b decía "no hay en la mañana" con esas franjas delante.
+        const resumen = pedido && !hora
+          ? {
+              resumen: `SÍ hay ${franjas.length} franjas libres ${pedido}: ${franjas
+                .slice(0, MAXIMO_FRANJAS)
+                .map((f) => formatearFechaHora(f.inicio))
+                .join('; ')}.`,
+            }
+          : {};
         const aDato = franjaComoDato;
         const lista = (dia ? franjas.slice(0, MAXIMO_FRANJAS) : repartirPorDia(franjas)).map(aDato);
         if (hora) {
@@ -274,9 +319,12 @@ export async function ejecutarHerramienta(
           };
         }
         return {
+          ...resumen,
           franjas: lista,
           total: franjas.length,
-          instruccion: 'Ofrece estas franjas al comprador usando su etiqueta. Para reservar una, llama proponer_cita con su inicio_iso exacto.',
+          instruccion: pedido
+            ? 'Responde con el resumen: dile al comprador que SÍ hay franjas y ofrécelas con su etiqueta. Para reservar una que confirme, llama proponer_cita con su inicio_iso exacto.'
+            : 'Ofrece estas franjas al comprador usando su etiqueta. Para reservar una, llama proponer_cita con su inicio_iso exacto.',
         };
       }
       case 'proponer_cita': {
@@ -352,7 +400,7 @@ export async function responderConHerramientas(
 
     const { llamada, mensaje } = interpretarTurno(r.texto);
     if (!llamada) {
-      const texto = mensaje ? limpiarNarracionHerramientas(mensaje) : '';
+      const texto = completarListaCortada(mensaje ? limpiarNarracionHerramientas(mensaje) : '', herramientas);
       return { texto: texto || null, tokens, modelo, herramientas };
     }
 
@@ -361,6 +409,14 @@ export async function responderConHerramientas(
     if (nombre === 'consultar_disponibilidad') {
       // Lo que el modelo omitió y el comprador sí escribió se completa desde su
       // mensaje; lo que el modelo indicó se respeta.
+      if (pedido.periodo && !pedido.hora) {
+        // "el jueves por la tarde": el comprador pidió una parte del día, no una
+        // hora. La hora que el modelo se inventa (llegó a mandar "16:00") se
+        // descarta y se busca en toda la tarde.
+        const { hora: _inventada, ...resto } = argumentos;
+        void _inventada;
+        argumentos = { ...resto, periodo: pedido.periodo };
+      }
       argumentos = {
         ...(!argumentos.dia && pedido.dia ? { dia: pedido.dia } : {}),
         ...(!argumentos.hora && pedido.hora ? { hora: pedido.hora } : {}),

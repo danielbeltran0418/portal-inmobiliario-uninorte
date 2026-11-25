@@ -63,7 +63,11 @@ export class ErrorIA extends Error {
 // Schemas Zod para validar argumentos emitidos por el modelo
 export const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
 
+/** Partes del día en hora de Colombia: mañana < 12:00 ≤ tarde < 18:00 ≤ noche. */
+export const PERIODOS_DIA = ['mañana', 'tarde', 'noche'] as const;
+
 export const EsquemaConsultarDisponibilidad = z.object({
+  periodo: z.enum(PERIODOS_DIA).optional().catch(undefined),
   dias: z.number().int().min(1).max(30).optional().default(14),
   dia: z.enum(DIAS_SEMANA).optional(),
   /** "HH:MM" de 24 h en hora de Colombia. Un formato inválido se ignora. */

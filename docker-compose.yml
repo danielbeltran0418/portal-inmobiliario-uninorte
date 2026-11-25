@@ -94,6 +94,9 @@ services:
       GOTRUE_SMTP_PASS: ""
       GOTRUE_SMTP_ADMIN_EMAIL: no-responder@portal.local
       GOTRUE_SMTP_SENDER_NAME: Portal Inmobiliario
+      # Los mismos asuntos que supabase/config.toml; sin ellos GoTrue los manda en inglés.
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirma tu cuenta en el portal
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Crea una contraseña nueva en el portal
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
