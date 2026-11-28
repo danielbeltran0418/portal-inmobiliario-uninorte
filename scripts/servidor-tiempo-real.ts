@@ -28,11 +28,14 @@ async function principal(): Promise<void> {
   const puerto = Number(process.env.TIEMPO_REAL_PUERTO ?? PUERTO_POR_DEFECTO)
   const servidor = await crearServidorTiempoReal({
     puerto,
+    // En docker-compose escucha en 0.0.0.0 dentro del contenedor; el puerto se
+    // publica solo en 127.0.0.1 del host. Fuera de Docker, solo en loopback.
+    host: process.env.TIEMPO_REAL_HOST?.trim() || '127.0.0.1',
     secreto: process.env.TIEMPO_REAL_SECRETO ?? '',
     origenesPermitidos: origenesPermitidos(),
     registrar: (evento) => { if (evento !== 'conexion') console.log(`[tiempo-real] ${evento}`) },
   })
-  console.log(`[tiempo-real] escuchando en ws://127.0.0.1:${servidor.puerto()}`)
+  console.log(`[tiempo-real] escuchando en el puerto ${servidor.puerto()}`)
 
   let deteniendo = false
   const detener = async () => {
