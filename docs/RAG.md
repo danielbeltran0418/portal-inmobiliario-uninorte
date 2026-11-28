@@ -59,6 +59,29 @@ y `buscar_conocimiento()` (texto de los fragmentos). Ninguna devuelve el vector.
 Si Ollama no responde, el asistente usa su respuesta fija y el buscador vuelve a
 la búsqueda por palabras: nada se cae.
 
+## Acciones del asistente (agendar visitas)
+
+El asistente no solo conversa: consulta la disponibilidad del propietario,
+propone la visita y califica el lead. Lo hace `src/lib/ia/conversar.ts`:
+
+- **Salida estructurada, no llamadas nativas a herramientas.** Con las
+  llamadas nativas, qwen2.5:7b deformaba la etiqueta `<tool_call>` (salía
+  "lóg") y Ollama devolvía la llamada como texto roto. Ahora Ollama impone un
+  esquema JSON `{accion, mensaje, ...}` mientras genera, así que la respuesta
+  siempre es válida. Solo el `mensaje` de la acción `responder` llega al
+  comprador.
+- **Rondas acotadas.** Tras consultar, el modelo puede proponer, calificar o
+  responder; tras cualquier otra acción, solo responder. Máximo 3 rondas.
+- **El código decide lo determinista.** El día y la hora salen del mensaje del
+  comprador si el modelo los omite; si la franja pedida está libre lo decide
+  el código, no el modelo; y la franja que se reserva es la real que pidió el
+  comprador, no la fecha que escriba el modelo.
+- El vendedor y la conversación salen siempre del servidor, nunca de los
+  argumentos del modelo.
+
+Como cada respuesta son 2 o 3 llamadas al modelo, el tope de tokens por
+conversación subió a 80000 (`20261124000200`). Los demás límites no cambian.
+
 ## Pruebas
 
 - `tests/rls/rag-pgvector.test.ts`: acceso a las tablas y a las funciones, y que

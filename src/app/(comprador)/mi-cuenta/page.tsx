@@ -8,6 +8,7 @@ import { listarConversacionesComprador } from '@/lib/ia/consultas';
 import { formatearFechaHora } from '@/lib/fechas/formato';
 import { AccionesCita } from '@/components/citas/acciones-cita';
 import { ChatLeadIA } from '@/components/mi-cuenta/chat-lead-ia';
+import { AvisoVisitaPendiente } from '@/components/mi-cuenta/aviso-visita-pendiente';
 import { esCambioTardio, miBloqueoDeCitas } from '@/lib/citas/faltas';
 
 export const metadata: Metadata = {
@@ -88,6 +89,8 @@ export default async function PaginaMiCuenta() {
                       tardia={esCambioTardio(s.visita.inicio)}
                     />
                   </div>
+                ) : conv?.estado_conversacion === 'cita_propuesta' && conv.franja_propuesta ? (
+                  <AvisoVisitaPendiente franja={conv.franja_propuesta} />
                 ) : s.estado === 'aceptado' ? (
                   <Link
                     href={'/mi-cuenta/reservar/' + s.id}

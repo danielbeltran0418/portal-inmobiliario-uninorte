@@ -1,8 +1,8 @@
 import 'server-only';
 import { crearClienteAdmin } from '@/lib/supabase/cliente-admin';
 import { construirSystemPrompt, DatosFichaPropiedad, lugarDeBarrio } from './prompts';
-import { ejecutarInferenciaIA } from './cliente';
-import { HERRAMIENTAS_IA, MensajeHistorial } from './tipos';
+import { responderConHerramientas } from './conversar';
+import type { MensajeHistorial } from './tipos';
 import { MENSAJE_CONCURRENCIA } from './limites';
 import { recuperarContexto } from '@/lib/rag/contexto';
 import { verificarRespuesta } from './salvaguarda';
@@ -158,16 +158,17 @@ export async function procesarLeadIndividual(leadId: string): Promise<ResultadoD
   let toolCallsStr: string | null = null;
 
   try {
-    const respuesta = await ejecutarInferenciaIA(mensajes, HERRAMIENTAS_IA);
-    respuestaTexto =
-      respuesta.texto ??
-      (respuesta.tool_calls.length > 0
-        ? 'He revisado tu consulta. Estoy coordinando la información solicitada.'
-        : respuestaTexto);
-    tokensEntrada = respuesta.tokens.prompt_tokens;
-    tokensSalida = respuesta.tokens.completion_tokens;
-    modeloUsado = respuesta.modeloUtilizado;
-    toolCallsStr = respuesta.tool_calls.length > 0 ? JSON.stringify(respuesta.tool_calls) : null;
+    // Con herramientas EJECUTADAS: si el comprador pide horarios, el modelo
+    // consulta la disponibilidad real antes de contestar.
+    const turno = await responderConHerramientas(mensajes, {
+      conversacionId: conv.id,
+      vendedorId: lead.vendedor_id,
+    });
+    respuestaTexto = turno.texto ?? respuestaTexto;
+    tokensEntrada = turno.tokens.entrada;
+    tokensSalida = turno.tokens.salida;
+    modeloUsado = turno.modelo;
+    toolCallsStr = turno.herramientas.length > 0 ? JSON.stringify(turno.herramientas) : null;
   } catch (errInferencia) {
     console.warn(
       '[IA] Inferencia en modo contingencia:',

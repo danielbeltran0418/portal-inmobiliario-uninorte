@@ -91,6 +91,32 @@ describe('Chat Interactivo del Comprador IA', () => {
       expect(res.error).toContain('límite')
     })
 
+    it('2b. el tope de tokens llega al comprador como mensaje propio, sin el código interno entre corchetes', async () => {
+      mockGetUser.mockResolvedValue({ data: { user: { id: 'comprador-1' } } })
+      mockFrom.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: 'conv-1', comprador_id: 'comprador-1', vendedor_id: 'vendedor-1' },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      })
+      // Como lo lanza ErrorLimiteAbuso: "[IA_TOPE_TOKENS] ...". El comprador veía el corchete.
+      const errTope = new Error('[IA_TOPE_TOKENS] Presupuesto máximo de tokens superado para esta conversación.')
+      ;(errTope as { codigo?: string }).codigo = 'IA_TOPE_TOKENS'
+      mockVerificarLimites.mockRejectedValue(errTope)
+
+      const res = await enviarMensajeComprador('conv-1', '¿Sigue disponible?')
+      expect(res.ok).toBe(false)
+      expect(res.codigo).toBe('IA_TOPE_TOKENS')
+      expect(res.error).not.toMatch(/\[|tokens/i)
+      expect(res.error).toMatch(/propietario/)
+    })
+
     it('3. maneja error 429 retornando mensaje de espera para el usuario', async () => {
       mockGetUser.mockResolvedValue({ data: { user: { id: 'comprador-1' } } })
       mockFrom.mockReturnValue({

@@ -39,6 +39,11 @@ export interface OpcionesInferencia {
   timeoutMs?: number;
   /** Tope de tokens de la respuesta. Ver MAX_TOKENS_RESPUESTA_DEFAULT en cliente.ts. */
   maxTokens?: number;
+  /**
+   * Esquema JSON que Ollama impone a la respuesta mientras la genera (salida
+   * estructurada): el modelo no puede devolver otra cosa. Ver conversar.ts.
+   */
+  esquemaRespuesta?: Record<string, unknown>;
 }
 
 export type CodigoErrorIA = 'IA001' | 'IA002' | 'IA003' | 'IA004' | 'IA005';
@@ -56,8 +61,17 @@ export class ErrorIA extends Error {
 }
 
 // Schemas Zod para validar argumentos emitidos por el modelo
+export const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
+
+/** Partes del día en hora de Colombia: mañana < 12:00 ≤ tarde < 18:00 ≤ noche. */
+export const PERIODOS_DIA = ['mañana', 'tarde', 'noche'] as const;
+
 export const EsquemaConsultarDisponibilidad = z.object({
+  periodo: z.enum(PERIODOS_DIA).optional().catch(undefined),
   dias: z.number().int().min(1).max(30).optional().default(14),
+  dia: z.enum(DIAS_SEMANA).optional(),
+  /** "HH:MM" de 24 h en hora de Colombia. Un formato inválido se ignora. */
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().catch(undefined),
 });
 export type ArgumentosConsultarDisponibilidad = z.infer<typeof EsquemaConsultarDisponibilidad>;
 
@@ -94,6 +108,15 @@ export const HERRAMIENTAS_IA: DefinicionHerramienta[] = [
             type: 'integer',
             description: 'Numero de dias a consultar a futuro (por defecto 14).',
             default: 14,
+          },
+          dia: {
+            type: 'string',
+            enum: [...DIAS_SEMANA],
+            description: 'Dia de la semana que pidio el comprador (por ejemplo "martes"). Omitelo si no pidio un dia concreto.',
+          },
+          hora: {
+            type: 'string',
+            description: 'Hora que pidio el comprador, HH:MM en 24 h (por ejemplo "16:00" para las 4 de la tarde).',
           },
         },
         required: [],
