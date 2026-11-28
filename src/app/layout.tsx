@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Karla } from "next/font/google";
+import localFont from "next/font/local";
 import { Cabecera } from "@/components/cabecera";
 import { PieDePagina } from "@/components/pie-de-pagina";
 import "./globals.css";
@@ -10,16 +10,24 @@ import "./globals.css";
  * la pantalla: la personalidad vive en los titulos, y el texto corrido se
  * mantiene neutro y legible, que es lo que se lee comparando muchas fichas
  * seguidas desde el movil.
+ *
+ * Los archivos viven en el repo (src/fuentes/, subconjunto latino de
+ * @fontsource-variable 5.3.0, licencia OFL al lado): con next/font/google el
+ * build los descargaba de Google y fallaba si el equipo o la CI no llegaba a
+ * fonts.gstatic.com. Son fuentes variables con el eje wght.
  */
-const fuenteTitulo = Fraunces({
+const fuenteTitulo = localFont({
+  src: "../fuentes/fraunces-latin-wght.woff2",
   variable: "--fuente-titulo",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const fuenteTexto = Karla({
+const fuenteTexto = localFont({
+  src: "../fuentes/karla-latin-wght.woff2",
   variable: "--fuente-texto",
-  subsets: ["latin"],
+  weight: "200 800",
+  display: "swap",
 });
 
 /**

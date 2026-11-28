@@ -1,11 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
-// next/font/google es un import que solo resuelve dentro del compilador de
+// next/font/local es un import que solo resuelve dentro del compilador de
 // Next. Se sustituye por lo minimo que el layout consume: no se esta probando
 // la tipografia.
-vi.mock('next/font/google', () => ({
-  Fraunces: () => ({ variable: 'fuente-titulo' }),
-  Karla: () => ({ variable: 'fuente-texto' }),
+vi.mock('next/font/local', () => ({
+  default: () => ({ variable: 'fuente' }),
 }))
 
 /**
