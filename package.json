@@ -20,6 +20,9 @@
     "infra:reiniciar": "docker compose --env-file .env.docker down -v && docker compose --env-file .env.docker up -d",
     "infra:migrar": "docker compose --env-file .env.docker run --rm migrador",
     "infra:logs": "docker compose --env-file .env.docker logs -f",
+    "portal:arriba": "node scripts/generar-entorno-local.mjs && docker compose --env-file .env.docker --profile completo up -d --build",
+    "portal:abajo": "docker compose --env-file .env.docker --profile completo down",
+    "portal:logs": "docker compose --env-file .env.docker --profile completo logs -f app workers programador tiempo-real ia-indexar",
     "verificar:r2": "npx tsx --env-file=.env.local --conditions=react-server scripts/verificar-r2.ts",
     "workers": "npx tsx --env-file=.env.local --conditions=react-server scripts/workers.ts",
     "programador": "npx tsx --env-file=.env.local --conditions=react-server scripts/programador.ts",
@@ -65,6 +68,7 @@
     "eslint-config-next": "16.3.8",
     "pg": "^8.23.0",
     "tailwindcss": "^4",
+    "tsx": "4.23.15",
     "typescript": "^5",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^4.1.11"

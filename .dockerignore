@@ -1,0 +1,12 @@
+# Nada de secretos ni artefactos locales en el contexto de build.
+.env*
+!.env.example
+.git
+.github
+.claude
+.next
+node_modules
+logs
+test-results
+playwright-report
+tsconfig.tsbuildinfo
