@@ -152,7 +152,16 @@ export async function enviarMensajeComprador(
     ]
 
     const respuestaIA = await ejecutarInferenciaIA(mensajesInferencia, HERRAMIENTAS_IA)
-    respuestaTexto = respuestaIA.texto || 'Mensaje procesado con éxito.'
+    // Salvaguarda: ningún enlace ni precio que no salga de la ficha, de las
+    // alternativas reales o de lo que escribió el comprador llega a guardarse.
+    const { verificarRespuesta } = await import('@/lib/ia/salvaguarda')
+    const verificada = verificarRespuesta(respuestaIA.texto || 'Mensaje procesado con éxito.', {
+      propiedad: { precio: ficha.precio },
+      alternativas: contexto.alternativas,
+      mensajeComprador: (historial ?? []).filter((h) => h.emisor !== 'agente_ia').map((h) => h.contenido).join('\n'),
+    })
+    if (verificada.reemplazada) console.warn('[IA] Respuesta reemplazada por la salvaguarda (datos no confirmados).')
+    respuestaTexto = verificada.texto
 
     // Si hubo tool_calls de agendamiento
     for (const tc of respuestaIA.tool_calls) {

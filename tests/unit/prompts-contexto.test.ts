@@ -54,9 +54,13 @@ function alternativaCon(titulo: string) {
 }
 
 describe('construirSeccionContexto', () => {
-  it('devuelve cadena vacía sin contexto o con listas vacías', () => {
-    expect(construirSeccionContexto(undefined)).toBe('')
-    expect(construirSeccionContexto({ conocimiento: [], alternativas: [] })).toBe('')
+  it('sin alternativas lo dice EXPLÍCITAMENTE (si la sección no aparece, el modelo las inventa)', () => {
+    for (const seccion of [construirSeccionContexto(undefined), construirSeccionContexto({ conocimiento: [], alternativas: [] })]) {
+      expect(seccion).toContain('Otras propiedades publicadas parecidas: NINGUNA disponible')
+      expect(seccion).not.toContain('Políticas y proceso del portal')
+    }
+    // Positivo: con lista, no dice NINGUNA.
+    expect(construirSeccionContexto(CONTEXTO)).not.toContain('NINGUNA')
   })
 
   it('incluye el encabezado, los títulos, el precio en COP y el enlace', () => {
@@ -115,11 +119,27 @@ describe('construirSystemPrompt con contexto', () => {
     expect(prompt).toContain('### CONTEXTO RECUPERADO')
   })
 
-  it('sin contexto no incluye la sección (el encabezado, no la regla 1 fija)', () => {
-    // La regla 1 del prompt menciona "CONTEXTO RECUPERADO" siempre: se mide el encabezado de la sección.
-    expect(construirSystemPrompt(FICHA, FECHA)).not.toContain('### CONTEXTO RECUPERADO')
-    expect(construirSystemPrompt(FICHA, FECHA, { conocimiento: [], alternativas: [] })).not.toContain(
-      '### CONTEXTO RECUPERADO',
-    )
+  it('sin contexto igual cierra con la sección, que declara que no hay alternativas', () => {
+    for (const prompt of [construirSystemPrompt(FICHA, FECHA), construirSystemPrompt(FICHA, FECHA, { conocimiento: [], alternativas: [] })]) {
+      expect(prompt).toContain('### CONTEXTO RECUPERADO')
+      expect(prompt).toContain('NINGUNA disponible')
+    }
+  })
+})
+
+describe('reglas del prompt para alternativas y dirección', () => {
+  it('prohíbe inventar propiedades o enlaces y dice qué hacer si no hay lista', () => {
+    // Sin lista de alternativas, qwen2.5 inventaba tres apartamentos con
+    // enlaces #link1, #link2, #link3 ante "¿hay algo parecido más barato?".
+    for (const prompt of [construirSystemPrompt(FICHA, FECHA), construirSystemPrompt(FICHA, FECHA, CONTEXTO)]) {
+      expect(prompt).toMatch(/NUNCA inventes propiedades, precios, características ni enlaces/)
+      expect(prompt).toMatch(/Si esa lista no aparece/)
+      expect(prompt).toMatch(/buscador del portal/)
+    }
+  })
+
+  it('la dirección se la muestra el portal AL COMPRADOR (no "conmigo")', () => {
+    const prompt = construirSystemPrompt(FICHA, FECHA)
+    expect(prompt).toMatch(/el portal te mostrará la dirección exacta dos horas antes/)
   })
 })
