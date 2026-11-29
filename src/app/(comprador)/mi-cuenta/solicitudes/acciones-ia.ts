@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { rolDesdeToken } from '@/lib/auth/roles'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
 import { MENSAJE_PROPIEDAD_NO_DISPONIBLE } from '@/lib/ia/consultas'
 
@@ -235,4 +237,34 @@ export async function enviarMensajeComprador(
 
   revalidatePath('/mi-cuenta')
   return { ok: true, respuesta: respuestaTexto }
+}
+
+/**
+ * El comprador retira la visita que pidió por el asistente y que el
+ * propietario todavía no confirma (también si la hora ya pasó: antes no había
+ * forma de quitarla de Mi cuenta).
+ */
+export async function retirarSolicitudVisita(
+  conversacionId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const id = z.string().uuid().safeParse(conversacionId)
+  if (!id.success) return { ok: false, error: 'Solicitud no válida' }
+
+  const supabase = await crearClienteServidor()
+  const { data } = await supabase.auth.getUser()
+  const usuario = data?.user
+  if (!usuario) return { ok: false, error: 'No autenticado' }
+  const { data: { session } } = await supabase.auth.getSession()
+  if (rolDesdeToken(session?.access_token ?? '') !== 'comprador') {
+    return { ok: false, error: 'No autorizado' }
+  }
+
+  const { descartarPropuesta } = await import('@/lib/ia/propuestas')
+  const retirada = await descartarPropuesta(id.data, 'comprador', usuario.id)
+  if (!retirada) {
+    return { ok: false, error: 'Esa solicitud ya no está pendiente.' }
+  }
+
+  revalidatePath('/mi-cuenta')
+  return { ok: true }
 }

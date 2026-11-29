@@ -32,6 +32,8 @@ export interface CitaPropuestaResumen {
   propiedad_titulo: string | null
   comprador_nombre: string | null
   franja_propuesta: string
+  /** La hora ya pasó sin que el vendedor la aprobara: solo se puede quitar. */
+  vencida: boolean
 }
 
 interface FilaConversacionBD {
@@ -99,6 +101,7 @@ export async function listarCitasPropuestas(
     propiedad_titulo: row.propiedades?.titulo ?? null,
     comprador_nombre: row.leads?.nombre_mostrado ?? null,
     franja_propuesta: row.franja_propuesta,
+    vencida: new Date(row.franja_propuesta).getTime() <= Date.now(),
   }))
 }
 

@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { rolDesdeToken } from '@/lib/auth/roles'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
 import { MENSAJE_GENERICO, mensajeDeErrorCita } from '@/lib/errores/mapear'
 
@@ -120,5 +122,36 @@ export async function actualizarAutoConfirmacion(
   }
 
   revalidatePath('/panel/disponibilidad')
+  return { ok: true }
+}
+
+/**
+ * El vendedor rechaza una visita que propuso el asistente, o quita una que ya
+ * pasó sin confirmarse (antes quedaba para siempre en "por confirmar"). La
+ * conversación vuelve a activa y el comprador puede pedir otra hora.
+ */
+export async function rechazarCitaPropuesta(
+  conversacionId: string,
+): Promise<ResultadoAccionIA> {
+  const id = z.string().uuid().safeParse(conversacionId)
+  if (!id.success) return { ok: false, error: 'Solicitud no válida' }
+
+  const supabase = await crearClienteServidor()
+  const { data } = await supabase.auth.getUser()
+  const usuario = data?.user
+  if (!usuario) return { ok: false, error: 'No autenticado' }
+  const { data: { session } } = await supabase.auth.getSession()
+  if (rolDesdeToken(session?.access_token ?? '') !== 'vendedor') {
+    return { ok: false, error: 'No autorizado' }
+  }
+
+  const { descartarPropuesta } = await import('@/lib/ia/propuestas')
+  const quitada = await descartarPropuesta(id.data, 'vendedor', usuario.id)
+  if (!quitada) {
+    return { ok: false, error: 'Esa propuesta ya no está pendiente.' }
+  }
+
+  revalidatePath('/panel/citas')
+  revalidatePath('/panel', 'layout')
   return { ok: true }
 }

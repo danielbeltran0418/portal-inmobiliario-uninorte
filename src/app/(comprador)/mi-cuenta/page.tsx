@@ -90,7 +90,7 @@ export default async function PaginaMiCuenta() {
                     />
                   </div>
                 ) : conv?.estado_conversacion === 'cita_propuesta' && conv.franja_propuesta ? (
-                  <AvisoVisitaPendiente franja={conv.franja_propuesta} />
+                  <AvisoVisitaPendiente franja={conv.franja_propuesta} conversacionId={conv.id} />
                 ) : s.estado === 'aceptado' ? (
                   <Link
                     href={'/mi-cuenta/reservar/' + s.id}

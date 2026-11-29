@@ -9,6 +9,7 @@ import { formatearFechaHora } from '@/lib/fechas/formato'
 import { AccionesCita } from '@/components/citas/acciones-cita'
 import { esCambioTardio } from '@/lib/citas/faltas'
 import { BotonConfirmarPropuesta } from '@/components/panel/boton-confirmar-propuesta'
+import { BotonQuitarPropuesta } from '@/components/citas/boton-quitar-propuesta'
 
 export const metadata: Metadata = {
   title: 'Visitas | Portal Inmobiliario',
@@ -47,8 +48,22 @@ export default async function PaginaCitasVendedor() {
                   <p className="text-sm text-tinta-tenue">{p.propiedad_titulo ?? 'Propiedad'}</p>
                   <p className="mt-1 font-medium text-tinta">{p.comprador_nombre ?? 'Comprador'}</p>
                   <p className="cifra mt-1 text-tinta">{formatearFechaHora(p.franja_propuesta)}</p>
+                  {p.vencida && (
+                    <p className="mt-1 text-sm text-tinta-suave" data-testid="propuesta-vencida">
+                      Esta hora ya pasó sin que la confirmaras.
+                    </p>
+                  )}
                 </div>
-                <BotonConfirmarPropuesta conversacionId={p.conversacion_id} franjaInicio={p.franja_propuesta} />
+                <div className="flex flex-wrap items-start gap-2">
+                  {!p.vencida && (
+                    <BotonConfirmarPropuesta conversacionId={p.conversacion_id} franjaInicio={p.franja_propuesta} />
+                  )}
+                  <BotonQuitarPropuesta
+                    conversacionId={p.conversacion_id}
+                    parte="vendedor"
+                    etiqueta={p.vencida ? 'Quitar' : 'Rechazar'}
+                  />
+                </div>
               </li>
             ))}
           </ul>

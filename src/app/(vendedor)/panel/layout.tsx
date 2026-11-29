@@ -14,7 +14,7 @@ export default async function LayoutPanel({ children }: { children: ReactNode })
   let pendientes = 0
   if (sesion.idUsuario) {
     const supabase = await crearClienteServidor()
-    pendientes = (await listarCitasPropuestas(supabase, sesion.idUsuario)).length
+    pendientes = (await listarCitasPropuestas(supabase, sesion.idUsuario)).filter((p) => !p.vencida).length
   }
 
   return (
