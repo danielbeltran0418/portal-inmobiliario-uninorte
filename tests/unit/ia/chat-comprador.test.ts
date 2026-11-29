@@ -63,6 +63,19 @@ describe('Chat Interactivo del Comprador IA', () => {
       expect(markup).toContain('Consultar dudas con el asistente virtual')
       expect(markup).toContain('2 msgs')
     })
+
+    it('1b. con la propiedad no disponible muestra el aviso y no la caja de texto (positivo: disponible sí la muestra)', () => {
+      const mensajes = [{ id: '1', emisor: 'comprador', contenido: 'Hola', creado_en: new Date().toISOString() }]
+      const cerrado = renderToStaticMarkup(
+        createElement(ChatLeadIA, { conversacionId: 'c', mensajesIniciales: mensajes, abiertoInicial: true, propiedadDisponible: false }),
+      )
+      expect(cerrado).toContain('data-testid="chat-propiedad-no-disponible"')
+      expect(cerrado).not.toContain('data-testid="input-mensaje-chat"')
+      const abierto = renderToStaticMarkup(
+        createElement(ChatLeadIA, { conversacionId: 'c', mensajesIniciales: mensajes, abiertoInicial: true }),
+      )
+      expect(abierto).toContain('data-testid="input-mensaje-chat"')
+    })
   })
 
   describe('Server Action enviarMensajeComprador', () => {
@@ -140,6 +153,54 @@ describe('Chat Interactivo del Comprador IA', () => {
       expect(res.ok).toBe(false)
       expect(res.status).toBe(429)
       expect(res.error).toBe('Por favor espera un momento antes de enviar otro mensaje.')
+    })
+
+    it('3b. con la propiedad vendida (RLS no la deja leer) no registra el mensaje ni llama a la IA; positivo: publicada sí pasa', async () => {
+      mockGetUser.mockResolvedValue({ data: { user: { id: 'comprador-1' } } })
+      const filtrosPropiedad: [string, unknown][] = []
+      let propiedadVisible: { id: string } | null = null
+      mockFrom.mockImplementation((tabla: string) => {
+        if (tabla === 'propiedades') {
+          const cadena = {
+            select: () => cadena,
+            eq: (columna: string, valor: unknown) => {
+              filtrosPropiedad.push([columna, valor])
+              return cadena
+            },
+            maybeSingle: async () => ({ data: propiedadVisible, error: null }),
+          }
+          return cadena
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'conv-1', comprador_id: 'comprador-1', vendedor_id: 'vendedor-1', propiedad_id: 'prop-1' },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }
+      })
+
+      const res = await enviarMensajeComprador('conv-1', '¿Puedo ir el lunes?')
+      expect(res.ok).toBe(false)
+      expect(res.codigo).toBe('PROPIEDAD_NO_DISPONIBLE')
+      expect(res.error).toMatch(/ya no está disponible/)
+      // Se pide SOLO la publicada: por eso una vendida llega como null.
+      expect(filtrosPropiedad).toEqual([['id', 'prop-1'], ['estado', 'publicada']])
+      expect(mockVerificarLimites).not.toHaveBeenCalled()
+      expect(mockAdminFrom).not.toHaveBeenCalled()
+
+      propiedadVisible = { id: 'prop-1' }
+      const errTope = new Error('Límite de 10 turnos excedido')
+      ;(errTope as { codigo?: string }).codigo = 'IA_TOPE_TURNOS'
+      mockVerificarLimites.mockRejectedValue(errTope)
+      const publicada = await enviarMensajeComprador('conv-1', '¿Puedo ir el lunes?')
+      expect(mockVerificarLimites).toHaveBeenCalledTimes(1)
+      expect(publicada.codigo).toBe('IA_TOPE_TURNOS')
     })
 
     it('4. rechaza en el servidor un mensaje de mas de 500 caracteres sin llamar a la IA', async () => {

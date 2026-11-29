@@ -106,6 +106,7 @@ export default async function PaginaMiCuenta() {
                     mensajesIniciales={conv.mensajes}
                     estadoConversacion={conv.estado_conversacion}
                     franjaPropuesta={conv.franja_propuesta}
+                    propiedadDisponible={conv.propiedad_disponible !== false}
                   />
                 )}
               </li>

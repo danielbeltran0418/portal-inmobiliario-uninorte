@@ -7,12 +7,22 @@ export interface MensajeIAResumen {
   creado_en: string
 }
 
+/** Lo que lee el comprador cuando la propiedad ya no está publicada. */
+export const MENSAJE_PROPIEDAD_NO_DISPONIBLE =
+  'Esta propiedad ya no está disponible (se vendió o el propietario la retiró), así que el asistente no atiende más mensajes sobre ella.'
+
 export interface ConversacionIAResumen {
   id: string
   lead_id: string
   estado_conversacion: string
   franja_propuesta: string | null
   mensajes: MensajeIAResumen[]
+  /**
+   * Solo en las del comprador: si la propiedad sigue publicada. Con su sesión
+   * RLS no le deja leer una vendida o pausada, así que llega como null y
+   * cuenta como no disponible.
+   */
+  propiedad_disponible?: boolean
 }
 
 export interface CitaPropuestaResumen {
@@ -30,6 +40,7 @@ interface FilaConversacionBD {
   estado_conversacion: string
   franja_propuesta: string | null
   mensajes_ia: MensajeIAResumen[] | null
+  propiedades?: { estado: string } | null
 }
 
 interface FilaCitaPropuestaBD {
@@ -114,7 +125,7 @@ export async function listarConversacionesComprador(
 
   const { data, error } = await cliente
     .from('conversaciones_ia')
-    .select('id, lead_id, estado_conversacion, franja_propuesta, mensajes_ia(id, emisor, contenido, creado_en)')
+    .select('id, lead_id, estado_conversacion, franja_propuesta, mensajes_ia(id, emisor, contenido, creado_en), propiedades(estado)')
     .eq('comprador_id', compradorId)
   if (error || !data) return {}
 
@@ -125,6 +136,7 @@ export async function listarConversacionesComprador(
       lead_id: row.lead_id,
       estado_conversacion: row.estado_conversacion,
       franja_propuesta: row.franja_propuesta,
+      propiedad_disponible: row.propiedades?.estado === 'publicada',
       mensajes: ((row.mensajes_ia || [])).sort(
         (a, b) => new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime(),
       ),

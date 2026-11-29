@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
+import { MENSAJE_PROPIEDAD_NO_DISPONIBLE } from '@/lib/ia/consultas'
 
 export interface ResultadoMensajeComprador {
   ok: boolean
@@ -63,6 +64,25 @@ export async function enviarMensajeComprador(
 
   if (errConv || !conv) {
     return { ok: false, error: 'Conversación no encontrada' }
+  }
+
+  // 1b. Solo se conversa sobre una propiedad publicada. Vendida, pausada o
+  // retirada, el asistente ya no atiende: seguía ofreciendo visitas a una
+  // casa vendida. Con la sesión del comprador RLS solo deja leer las
+  // publicadas, así que "no la veo" ya es "no está disponible". Va antes de
+  // registrar el mensaje: no se guarda ni cuenta para los límites.
+  const { data: propiedad, error: errPropiedad } = await supabase
+    .from('propiedades')
+    .select('id')
+    .eq('id', conv.propiedad_id)
+    .eq('estado', 'publicada')
+    .maybeSingle()
+  if (errPropiedad) {
+    console.error('[IA] Error al comprobar el estado de la propiedad del chat:', errPropiedad.code)
+    return { ok: false, error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en un momento.' }
+  }
+  if (!propiedad) {
+    return { ok: false, error: MENSAJE_PROPIEDAD_NO_DISPONIBLE, codigo: 'PROPIEDAD_NO_DISPONIBLE' }
   }
 
   // 2. Comprobar limites de abuso (§10) e insertar el mensaje del comprador.

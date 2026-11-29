@@ -52,6 +52,7 @@ export default async function PaginaChatAgendamiento(
           mensajesIniciales={conv.mensajes}
           estadoConversacion={conv.estado_conversacion}
           franjaPropuesta={conv.franja_propuesta}
+          propiedadDisponible={conv.propiedad_disponible !== false}
           abiertoInicial
         />
       ) : (
