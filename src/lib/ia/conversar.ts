@@ -215,34 +215,113 @@ export function diaMencionado(texto: string): (typeof DIAS_SEMANA)[number] | nul
   return DIAS_SEMANA.find((d) => new RegExp(`\\b${d.normalize('NFD').replace(/[̀-ͯ]/g, '')}\\b`).test(t)) ?? null;
 }
 
+/** Último mensaje del comprador, o "" si no hay. */
+function ultimoDelComprador(mensajes: MensajeHistorial[]): string {
+  return [...mensajes].reverse().find((m) => m.rol === 'user')?.contenido ?? '';
+}
+
+/** Si el texto nombra un día, una hora o una parte del día. */
+function nombraFranja(texto: string): boolean {
+  return Boolean(diaMencionado(texto) || horaMencionada(texto) || periodoMencionado(texto));
+}
+
+const SIN_PEDIDO = { dia: null, hora: null, periodo: null };
+
 /**
  * Día y hora que pidió el comprador. Manda su ÚLTIMO mensaje; si ese solo
- * confirma ("sí, confírmala"), el anterior que nombró una hora. Así no se
- * reutiliza una hora vieja cuando cambia de idea ("mejor el jueves").
+ * confirma ("sí, confírmala"), el mensaje suyo INMEDIATAMENTE anterior, que es
+ * el que el asistente acaba de contestar. Nunca uno más viejo: "no, eso es
+ * todo" volvía a pedir una hora de hace dos turnos. Un "no..." no confirma
+ * nada, y con `sinRespaldo` (la visita ya se propuso) tampoco se mira atrás.
  */
 export function pedidoDelComprador(
-  mensajes: MensajeHistorial[]
+  mensajes: MensajeHistorial[],
+  opciones: { sinRespaldo?: boolean } = {}
 ): { dia: string | null; hora: string | null; periodo: string | null } {
   const delComprador = mensajes.filter((m) => m.rol === 'user').map((m) => m.contenido).reverse();
   const ultimo = delComprador[0] ?? '';
   const de = (t: string) => ({ dia: diaMencionado(t), hora: horaMencionada(t), periodo: periodoMencionado(t) });
-  if (diaMencionado(ultimo) || horaMencionada(ultimo) || periodoMencionado(ultimo)) return de(ultimo);
-  const conHora = delComprador.find((t) => horaMencionada(t) !== null);
-  return conHora ? de(conHora) : { dia: null, hora: null, periodo: null };
+  if (nombraFranja(ultimo)) return de(ultimo);
+  if (opciones.sinRespaldo || /^\s*no\b/i.test(ultimo)) return SIN_PEDIDO;
+  const anterior = delComprador[1];
+  return anterior && horaMencionada(anterior) !== null ? de(anterior) : SIN_PEDIDO;
+}
+
+/** Si el resultado de proponer_cita dice que la visita quedó propuesta o reservada. */
+function citaHecha(resultado: unknown): resultado is { resultado: 'propuesta' | 'confirmada'; etiqueta: string } {
+  const r = (resultado ?? {}) as { resultado?: unknown };
+  return r.resultado === 'propuesta' || r.resultado === 'confirmada';
+}
+
+/**
+ * Lo que dejó el turno anterior del asistente: si ya propuso la visita y, si
+ * no, la franja concreta que ofreció (la franja_pedida de su consulta). Con
+ * eso un "sí, perfecto" reserva justo lo ofrecido aunque no repita la hora,
+ * en vez de la fecha que se inventa el modelo.
+ */
+export function turnoAnterior(mensajes: MensajeHistorial[]): { yaPropuso: boolean; ofrecida: string | null } {
+  const previo = [...mensajes].reverse().find((m) => m.rol === 'assistant');
+  const herramientas = previo?.herramientasPrevias ?? [];
+  const yaPropuso = herramientas.some((h) => h.nombre === 'proponer_cita' && citaHecha(h.resultado));
+  if (yaPropuso) return { yaPropuso, ofrecida: null };
+  const consulta = [...herramientas].reverse().find((h) => h.nombre === 'consultar_disponibilidad');
+  const pedida = (consulta?.resultado as { franja_pedida?: { inicio_iso?: unknown } | null } | undefined)?.franja_pedida;
+  return { yaPropuso, ofrecida: typeof pedida?.inicio_iso === 'string' ? pedida.inicio_iso : null };
+}
+
+/**
+ * La columna tool_calls de mensajes_ia como herramientasPrevias. Se guarda con
+ * JSON.stringify, así que llega como texto dentro del jsonb; lo que no tenga
+ * la forma esperada se ignora.
+ */
+export function herramientasDeFila(toolCalls: unknown): { nombre: string; resultado: unknown }[] | undefined {
+  let valor = toolCalls;
+  if (typeof valor === 'string') {
+    try {
+      valor = JSON.parse(valor);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!Array.isArray(valor)) return undefined;
+  return valor
+    .filter((h): h is { nombre: string; resultado: unknown } => typeof h?.nombre === 'string')
+    .map((h) => ({ nombre: h.nombre, resultado: h.resultado }));
+}
+
+/**
+ * Lo que lee el comprador cuando la visita queda propuesta o reservada. Lo
+ * escribe el código con la etiqueta real: el modelo leía la hora UTC del
+ * inicio_iso ("13:00" por las 8:00 a. m.) y decía "has confirmado la visita"
+ * cuando faltaba que el propietario la aceptara.
+ */
+export function textoCitaHecha(resultado: { resultado: 'propuesta' | 'confirmada'; etiqueta: string }): string {
+  return resultado.resultado === 'confirmada'
+    ? `Listo: tu visita del ${resultado.etiqueta} quedó reservada. La dirección exacta aparecerá en Mi cuenta dos horas antes de la visita.`
+    : `Listo: tu solicitud de visita para el ${resultado.etiqueta} ya le llegó al propietario. Todavía no está confirmada; te avisaremos aquí y en Mi cuenta cuando la acepte.`;
+}
+
+/** "13:00" → "1:00 p. m.", como en las etiquetas de las franjas. */
+function horaLegible(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const sufijo = h < 12 ? 'a. m.' : 'p. m.';
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${sufijo}`;
 }
 
 const franjaComoDato = (f: { inicio: string }) => ({ inicio_iso: f.inicio, etiqueta: formatearFechaHora(f.inicio) });
 
-/** La franja libre que coincide con el día (si lo hay) y la hora pedidos, o undefined. */
+/**
+ * La franja libre que coincide con el día (si lo hay) y la hora pedidos, o
+ * undefined; y las libres de ese día (o todas), para ofrecer si no está.
+ */
 async function franjaPedida(
   vendedorId: string,
   pedido: { dia: string | null; hora: string | null }
-): Promise<{ inicio: string } | undefined> {
-  if (!pedido.hora) return undefined;
+): Promise<{ real: { inicio: string } | undefined; delDia: { inicio: string }[] }> {
+  if (!pedido.hora) return { real: undefined, delDia: [] };
   const franjas = await obtenerFranjasLibresVendedor(vendedorId, 14);
-  return franjas.find(
-    (f) => claveHora(f.inicio) === pedido.hora && (!pedido.dia || formatearDia(f.inicio).startsWith(pedido.dia))
-  );
+  const delDia = franjas.filter((f) => !pedido.dia || formatearDia(f.inicio).startsWith(pedido.dia));
+  return { real: delDia.find((f) => claveHora(f.inicio) === pedido.hora), delDia };
 }
 
 /** Franjas de un mismo día que se muestran cuando el comprador no pidió un día. */
@@ -385,11 +464,18 @@ export async function responderConHerramientas(
   const tokens = { entrada: 0, salida: 0 };
   let modelo = '';
 
-  const pedido = pedidoDelComprador(mensajes);
+  const anterior = turnoAnterior(mensajes);
+  const ultimo = ultimoDelComprador(mensajes);
+  const pedido = pedidoDelComprador(mensajes, { sinRespaldo: anterior.yaPropuso });
 
   // Qué puede hacer el modelo en cada ronda. Sin esto, qwen2.5:7b proponía la
   // cita sin franja, volvía a consultar y acababa negando una franja libre.
-  let permitidas: string[] = [ACCION_RESPONDER, ...NOMBRES_HERRAMIENTAS];
+  // Con la visita ya propuesta en el turno anterior, un mensaje que no nombra
+  // otra franja ("no, eso es todo") no puede volver a proponerla.
+  let permitidas: string[] =
+    anterior.yaPropuso && !nombraFranja(ultimo)
+      ? [ACCION_RESPONDER, ...NOMBRES_HERRAMIENTAS.filter((n) => n !== 'proponer_cita')]
+      : [ACCION_RESPONDER, ...NOMBRES_HERRAMIENTAS];
 
   for (let ronda = 0; ronda <= MAXIMO_RONDAS_HERRAMIENTAS; ronda++) {
     if (ronda === MAXIMO_RONDAS_HERRAMIENTAS) permitidas = [ACCION_RESPONDER];
@@ -423,11 +509,23 @@ export async function responderConHerramientas(
         ...argumentos,
       };
     }
+    let horaOcupada: { inicio: string }[] | null = null;
     if (nombre === 'proponer_cita' && permitidas.includes(nombre)) {
-      // La franja a reservar sale de lo que pidió el comprador, no de la fecha
-      // que escribe el modelo (llegó a mandar "2022-11-29T16:00:00").
-      const real = await franjaPedida(contexto.vendedorId, pedido);
-      if (real) argumentos = { inicio_iso: real.inicio };
+      // La franja a reservar sale de lo que pidió el comprador o de la que el
+      // asistente le ofreció, nunca de la fecha que escribe el modelo (llegó a
+      // mandar "2022-11-29T16:00:00", y a leer "13:00" en un inicio UTC que en
+      // Colombia es a las 8:00 a. m.).
+      if (!horaMencionada(ultimo) && anterior.ofrecida) {
+        argumentos = { inicio_iso: anterior.ofrecida };
+      } else if (pedido.hora) {
+        const { real, delDia } = await franjaPedida(contexto.vendedorId, pedido);
+        if (real) {
+          argumentos = { inicio_iso: real.inicio };
+        } else {
+          argumentos = {};
+          horaOcupada = delDia;
+        }
+      }
     }
     const llamadaFinal: LlamadaHerramienta = {
       ...llamada,
@@ -440,6 +538,11 @@ export async function responderConHerramientas(
     let resultado: unknown;
     if (!permitidas.includes(nombre)) {
       resultado = { error: 'Esa acción no está disponible ahora. Responde al comprador con lo que ya sabes.' };
+    } else if (horaOcupada) {
+      resultado = {
+        error: `La hora que pidió el comprador (${horaLegible(pedido.hora!)}) NO está libre y NO reservaste nada. Díselo y ofrécele SOLO estas franjas libres, con su etiqueta exacta.`,
+        franjas: repartirPorDia(horaOcupada).map(franjaComoDato),
+      };
     } else if (nombre === 'proponer_cita' && !argumentos.inicio_iso) {
       resultado = {
         error:
@@ -448,6 +551,10 @@ export async function responderConHerramientas(
     } else {
       resultado = await ejecutarHerramienta(llamadaFinal, contexto);
       herramientas.push({ nombre, argumentos, resultado });
+      // Visita propuesta o reservada: el texto lo pone el código y el turno acaba.
+      if (nombre === 'proponer_cita' && citaHecha(resultado)) {
+        return { texto: textoCitaHecha(resultado), tokens, modelo, herramientas };
+      }
     }
     historial.push({
       rol: 'user',
@@ -455,11 +562,16 @@ export async function responderConHerramientas(
     });
 
     // Tras consultar se puede proponer, calificar o responder; tras cualquier
-    // otra cosa (o un intento no válido), solo responder.
-    permitidas =
-      nombre === 'consultar_disponibilidad' && herramientas.at(-1)?.nombre === nombre
+    // otra cosa (o un intento no válido), solo responder. Si la consulta dijo
+    // que la hora pedida NO está libre, tampoco se puede proponer: el modelo
+    // proponía igual otra franja y le decía al comprador la hora que pidió.
+    const consultaHecha = nombre === 'consultar_disponibilidad' && herramientas.at(-1)?.nombre === nombre;
+    const horaPedidaLibre = (resultado as { franja_pedida?: unknown } | null)?.franja_pedida !== null;
+    permitidas = consultaHecha
+      ? horaPedidaLibre
         ? [ACCION_RESPONDER, 'proponer_cita', 'calificar_lead']
-        : [ACCION_RESPONDER];
+        : [ACCION_RESPONDER, 'calificar_lead']
+      : [ACCION_RESPONDER];
   }
   // Inalcanzable: la última ronda siempre retorna.
   return { texto: null, tokens, modelo, herramientas };

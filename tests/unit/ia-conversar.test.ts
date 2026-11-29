@@ -16,6 +16,8 @@ import {
   MAXIMO_RONDAS_HERRAMIENTAS,
   diaMencionado,
   ejecutarHerramienta,
+  herramientasDeFila,
+  turnoAnterior,
   horaMencionada,
   periodoMencionado,
   limpiarNarracionHerramientas,
@@ -138,15 +140,26 @@ describe('responderConHerramientas (salida estructurada)', () => {
     expect(procesarSolicitudFranja).toHaveBeenCalledWith('conv-1', '2026-12-01T21:00:00Z')
   })
 
-  it('tras proponer la cita solo queda responder', async () => {
+  it('tras proponer la cita el turno acaba con el texto del código, con la etiqueta real y sin "confirmada"', async () => {
     vi.mocked(procesarSolicitudFranja).mockResolvedValue({ tipo: 'propuesta', inicioIso: '2026-12-01T21:00:00Z' })
     inferir
       .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2026-12-01T21:00:00Z' }))
-      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Listo.' }))
+      // El modelo decía "13:00" por un inicio UTC y "has confirmado": no se le pide otro texto.
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Has confirmado tu visita a las 21:00.' }))
 
-    await responderConHerramientas(BASE, CONTEXTO)
+    const r = await responderConHerramientas(BASE, CONTEXTO)
 
-    expect(accionesPermitidas(1)).toEqual(['responder'])
+    expect(inferir).toHaveBeenCalledTimes(1)
+    expect(r.texto).toBe(
+      'Listo: tu solicitud de visita para el martes, 1 de diciembre, 4:00 p. m. ya le llegó al propietario. Todavía no está confirmada; te avisaremos aquí y en Mi cuenta cuando la acepte.',
+    )
+
+    // Con auto-confirmación del vendedor, el texto dice que quedó reservada.
+    inferir.mockReset()
+    vi.mocked(procesarSolicitudFranja).mockResolvedValue({ tipo: 'confirmada', citaId: 'c-1', inicioIso: '2026-12-01T21:00:00Z' })
+    inferir.mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2026-12-01T21:00:00Z' }))
+    const confirmada = await responderConHerramientas(BASE, CONTEXTO)
+    expect(confirmada.texto).toMatch(/^Listo: tu visita del martes, 1 de diciembre, 4:00 p\. m\. quedó reservada\./)
   })
 
   it('una acción fuera de las permitidas no se ejecuta y obliga a responder; nunca pasa del tope de rondas', async () => {
@@ -429,6 +442,143 @@ describe('responderConHerramientas completa día y hora desde el mensaje del com
     )
 
     expect(r.herramientas[0]!.argumentos).toEqual({ dia: 'jueves', hora: '10:00' })
+  })
+})
+
+// Casos reales de la conversación del 25 al 29 de noviembre (qwen2.5:7b local).
+describe('agendamiento: la franja reservada es la que pidió o se le ofreció al comprador', () => {
+  // Lunes 30 de noviembre en Bogotá (UTC-5): 8:00 a. m. libre, 1:00 p. m. ocupada.
+  const LUNES_8 = '2026-11-30T13:00:00+00:00'
+  const LIBRES = [
+    { inicio: LUNES_8, fin: '2026-11-30T14:00:00+00:00' },
+    { inicio: '2026-11-30T19:00:00+00:00', fin: '2026-11-30T20:00:00+00:00' }, // 2:00 p. m.
+  ]
+  const accionesDe = (n: number) =>
+    (inferir.mock.calls[n]![2]?.esquemaRespuesta as { properties: { accion: { enum: string[] } } }).properties.accion.enum
+
+  it('"lunes a la 1" ocupada: proponer_cita NO usa el ISO del modelo (13:00 UTC = 8:00 a. m.); positivo: la 2 libre sí se propone', async () => {
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue(LIBRES)
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: LUNES_8 }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'La 1:00 p. m. no está libre; ¿te sirve a las 2:00 p. m.?' }))
+
+    const r = await responderConHerramientas(
+      [{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: 'lunes a la 1' }],
+      CONTEXTO,
+    )
+
+    expect(procesarSolicitudFranja).not.toHaveBeenCalled()
+    const resultado = inferir.mock.calls[1]![0].at(-1)!.contenido
+    expect(resultado).toMatch(/1:00 p\. m\.\) NO está libre y NO reservaste nada/)
+    expect(resultado).toMatch(/lunes, 30 de noviembre, 2:00 p\. m\./)
+    expect(r.texto).toBe('La 1:00 p. m. no está libre; ¿te sirve a las 2:00 p. m.?')
+
+    vi.mocked(procesarSolicitudFranja).mockResolvedValue({ tipo: 'propuesta', inicioIso: '2026-11-30T19:00:00+00:00' })
+    inferir.mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: LUNES_8 }))
+    await responderConHerramientas([{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: 'lunes a las 2' }], CONTEXTO)
+    expect(procesarSolicitudFranja).toHaveBeenCalledWith('conv-1', '2026-11-30T19:00:00+00:00')
+  })
+
+  it('si la consulta dice que la hora pedida NO está libre, ya no se puede proponer (positivo: si está libre, sí)', async () => {
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue(LIBRES)
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'consultar_disponibilidad', mensaje: '', dia: 'lunes', hora: '13:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'A la 1 no hay.' }))
+    await responderConHerramientas([{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: 'lunes a la 1' }], CONTEXTO)
+    expect(accionesDe(1)).toEqual(['responder', 'calificar_lead'])
+
+    inferir.mockReset()
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'consultar_disponibilidad', mensaje: '', dia: 'lunes', hora: '08:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'A las 8 sí.' }))
+    await responderConHerramientas([{ rol: 'system', contenido: 'prompt' }, { rol: 'user', contenido: 'lunes a las 8 de la mañana' }], CONTEXTO)
+    expect(accionesDe(1)).toEqual(['responder', 'proponer_cita', 'calificar_lead'])
+  })
+
+  it('"no, eso es todo" tras proponer la visita no vuelve a proponer (positivo: nombrar otra franja sí puede)', async () => {
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue(LIBRES)
+    const propuestaPrevia = [
+      { nombre: 'proponer_cita', resultado: { resultado: 'propuesta', etiqueta: 'lunes, 30 de noviembre, 8:00 a. m.' } },
+    ]
+    const historial = (ultimo: string): MensajeHistorial[] => [
+      { rol: 'system', contenido: 'prompt' },
+      { rol: 'user', contenido: 'lunes a la 1' },
+      { rol: 'assistant', contenido: 'Listo, le envié al propietario tu solicitud.', herramientasPrevias: propuestaPrevia },
+      { rol: 'user', contenido: ultimo },
+    ]
+    // Salida real del modelo: re-proponía "2022-11-30T13:00:00".
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T13:00:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Con gusto. ¡Que te vaya bien!' }))
+
+    const r = await responderConHerramientas(historial('no, eso es todo.'), CONTEXTO)
+
+    expect(accionesDe(0)).not.toContain('proponer_cita')
+    expect(procesarSolicitudFranja).not.toHaveBeenCalled()
+    expect(r.texto).toBe('Con gusto. ¡Que te vaya bien!')
+
+    inferir.mockReset()
+    inferir.mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Reviso las 2.' }))
+    await responderConHerramientas(historial('mejor el lunes a las 2'), CONTEXTO)
+    expect(accionesDe(0)).toContain('proponer_cita')
+  })
+
+  it('"si perfecto" reserva la franja que el asistente ofreció en su turno anterior (negativo: sin oferta, no se inventa)', async () => {
+    vi.mocked(procesarSolicitudFranja).mockResolvedValue({ tipo: 'propuesta', inicioIso: LUNES_8 })
+    const oferta = [
+      { nombre: 'consultar_disponibilidad', resultado: { franja_pedida: { inicio_iso: LUNES_8, etiqueta: 'lunes, 30 de noviembre, 8:00 a. m.' } } },
+    ]
+    inferir.mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T08:00:00' }))
+
+    const r = await responderConHerramientas(
+      [
+        { rol: 'system', contenido: 'prompt' },
+        { rol: 'user', contenido: 'listo lunes a primera hora' },
+        { rol: 'assistant', contenido: 'Podemos programarla el lunes a las 8:00 a. m. ¿Te parece bien?', herramientasPrevias: oferta },
+        { rol: 'user', contenido: 'si perfecto' },
+      ],
+      CONTEXTO,
+    )
+
+    expect(procesarSolicitudFranja).toHaveBeenCalledWith('conv-1', LUNES_8)
+    expect(r.texto).toMatch(/para el lunes, 30 de noviembre, 8:00 a\. m\./)
+
+    // Si la consulta anterior NO encontró la hora (franja_pedida null), no hay oferta que reservar.
+    vi.mocked(procesarSolicitudFranja).mockReset()
+    vi.mocked(procesarSolicitudFranja).mockRejectedValue(new ErrorIA('IA002', 'Franja solicitada no disponible o caducada'))
+    vi.mocked(obtenerFranjasLibresVendedor).mockResolvedValue(LIBRES)
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T08:00:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: '¿Cuál de las franjas te sirve?' }))
+    await responderConHerramientas(
+      [
+        { rol: 'system', contenido: 'prompt' },
+        { rol: 'assistant', contenido: 'No hay a esa hora.', herramientasPrevias: [{ nombre: 'consultar_disponibilidad', resultado: { franja_pedida: null } }] },
+        { rol: 'user', contenido: 'si perfecto' },
+      ],
+      CONTEXTO,
+    )
+    expect(procesarSolicitudFranja).toHaveBeenCalledWith('conv-1', '2022-11-30T08:00:00')
+  })
+})
+
+describe('herramientasDeFila y turnoAnterior', () => {
+  it('lee la columna tool_calls guardada como texto JSON y descarta lo que no tiene forma (positivo y negativo)', () => {
+    const fila = JSON.stringify([{ nombre: 'proponer_cita', argumentos: {}, resultado: { resultado: 'propuesta' } }, { x: 1 }])
+    expect(herramientasDeFila(fila)).toEqual([{ nombre: 'proponer_cita', resultado: { resultado: 'propuesta' } }])
+    expect(herramientasDeFila('no es json')).toBeUndefined()
+    expect(herramientasDeFila(null)).toBeUndefined()
+  })
+
+  it('una propuesta fallida (error) no cuenta como "ya propuso"', () => {
+    const conError: MensajeHistorial[] = [
+      { rol: 'assistant', contenido: 'x', herramientasPrevias: [{ nombre: 'proponer_cita', resultado: { error: 'no disponible' } }] },
+    ]
+    expect(turnoAnterior(conError)).toEqual({ yaPropuso: false, ofrecida: null })
+    const hecha: MensajeHistorial[] = [
+      { rol: 'assistant', contenido: 'x', herramientasPrevias: [{ nombre: 'proponer_cita', resultado: { resultado: 'confirmada' } }] },
+    ]
+    expect(turnoAnterior(hecha).yaPropuso).toBe(true)
   })
 })
 

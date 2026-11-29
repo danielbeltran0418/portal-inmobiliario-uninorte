@@ -153,22 +153,26 @@ export async function enviarMensajeComprador(
     // Obtener historial
     const { data: historial } = await admin
       .from('mensajes_ia')
-      .select('emisor, contenido, creado_en')
+      .select('emisor, contenido, creado_en, tool_calls')
       .eq('conversacion_id', conversacionId)
       .order('creado_en', { ascending: true })
-
-    const mensajesInferencia = [
-      { rol: 'system' as const, contenido: systemPrompt },
-      ...(historial ?? []).map((h) => ({
-        rol: (h.emisor === 'agente_ia' ? 'assistant' : 'user') as 'assistant' | 'user',
-        contenido: h.contenido,
-      })),
-    ]
 
     // Con herramientas EJECUTADAS (disponibilidad, proponer cita, calificar).
     // El vendedor y la conversación salen de la fila verificada arriba, nunca
     // de los argumentos del modelo.
-    const { responderConHerramientas } = await import('@/lib/ia/conversar')
+    const { responderConHerramientas, herramientasDeFila } = await import('@/lib/ia/conversar')
+
+    // Las herramientas de cada turno del asistente van aparte (no al modelo):
+    // dicen qué franja ofreció y si ya propuso la visita.
+    const mensajesInferencia = [
+      { rol: 'system' as const, contenido: systemPrompt },
+      ...(historial ?? []).map((h) =>
+        h.emisor === 'agente_ia'
+          ? { rol: 'assistant' as const, contenido: h.contenido, herramientasPrevias: herramientasDeFila(h.tool_calls) }
+          : { rol: 'user' as const, contenido: h.contenido },
+      ),
+    ]
+
     const turno = await responderConHerramientas(mensajesInferencia, {
       conversacionId,
       vendedorId: conv.vendedor_id,
