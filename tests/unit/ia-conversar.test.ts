@@ -506,16 +506,28 @@ describe('agendamiento: la franja reservada es la que pidió o se le ofreció al
       { rol: 'assistant', contenido: 'Listo, le envié al propietario tu solicitud.', herramientasPrevias: propuestaPrevia },
       { rol: 'user', contenido: ultimo },
     ]
-    // Salida real del modelo: re-proponía "2022-11-30T13:00:00".
-    inferir
-      .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T13:00:00' }))
-      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Con gusto. ¡Que te vaya bien!' }))
+    // Salida real del modelo: re-proponía "2022-11-30T13:00:00" o decía "ha sido confirmada".
+    inferir.mockResolvedValue(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T13:00:00' }))
 
     const r = await responderConHerramientas(historial('no, eso es todo.'), CONTEXTO)
 
+    // Despedida: la escribe el código con el estado real, sin llamar al modelo.
+    expect(inferir).not.toHaveBeenCalled()
+    expect(procesarSolicitudFranja).not.toHaveBeenCalled()
+    expect(r.texto).toMatch(/lunes, 30 de noviembre, 8:00 a\. m\. sigue pendiente de que el propietario la acepte/)
+
+    // Si además pregunta algo, sí responde el modelo, pero sin poder volver a proponer.
+    inferir.mockReset()
+    inferir
+      .mockResolvedValueOnce(turno({ accion: 'proponer_cita', mensaje: '', inicio_iso: '2022-11-30T13:00:00' }))
+      .mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Sí, tiene parqueadero.' }))
+    const pregunta = await responderConHerramientas(historial('no, eso es todo. ¿Tiene parqueadero?'), CONTEXTO)
     expect(accionesDe(0)).not.toContain('proponer_cita')
     expect(procesarSolicitudFranja).not.toHaveBeenCalled()
-    expect(r.texto).toBe('Con gusto. ¡Que te vaya bien!')
+    expect(pregunta.texto).toBe('Sí, tiene parqueadero.')
+    // El modelo sabe que la visita está pendiente del propietario ("te veré el lunes" la daba por hecha).
+    const nota = inferir.mock.calls[0]![0].find((m) => m.rol === 'system' && m.contenido.includes('PENDIENTE'))
+    expect(nota?.contenido).toMatch(/lunes, 30 de noviembre, 8:00 a\. m\..*PENDIENTE/)
 
     inferir.mockReset()
     inferir.mockResolvedValueOnce(turno({ accion: 'responder', mensaje: 'Reviso las 2.' }))

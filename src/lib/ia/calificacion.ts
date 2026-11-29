@@ -8,6 +8,9 @@ export interface ResultadoCalificacion {
   razon: string;
 }
 
+/** Estados con una visita en curso que la calificación no debe pisar. */
+const ESTADOS_CON_CITA = new Set(['cita_propuesta', 'cita_confirmada']);
+
 export async function calificarLeadConversacion(
   conversacionId: string,
   decision: 'aceptado' | 'descartado',
@@ -43,8 +46,13 @@ export async function calificarLeadConversacion(
     }
   }
 
-  // 3. Actualizar estado_conversacion y resumen_calificacion
-  const nuevoEstado = decision === 'descartado' ? 'cerrada' : 'calificada';
+  // 3. Actualizar estado_conversacion y resumen_calificacion. Con una visita
+  // propuesta o reservada el estado no se toca: el modelo califica tras un
+  // "no, eso es todo", y pasar de cita_propuesta a calificada sacaba la
+  // solicitud de "Visitas por confirmar" y el vendedor ya no podía aprobarla.
+  const nuevoEstado = ESTADOS_CON_CITA.has(conv.estado_conversacion)
+    ? conv.estado_conversacion
+    : decision === 'descartado' ? 'cerrada' : 'calificada';
   await admin
     .from('conversaciones_ia')
     .update({

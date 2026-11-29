@@ -259,11 +259,14 @@ function citaHecha(resultado: unknown): resultado is { resultado: 'propuesta' | 
  * eso un "sí, perfecto" reserva justo lo ofrecido aunque no repita la hora,
  * en vez de la fecha que se inventa el modelo.
  */
-export function turnoAnterior(mensajes: MensajeHistorial[]): { yaPropuso: boolean; ofrecida: string | null } {
+export function turnoAnterior(
+  mensajes: MensajeHistorial[]
+): { yaPropuso: boolean; ofrecida: string | null; citaPrevia?: { resultado: 'propuesta' | 'confirmada'; etiqueta: string } } {
   const previo = [...mensajes].reverse().find((m) => m.rol === 'assistant');
   const herramientas = previo?.herramientasPrevias ?? [];
-  const yaPropuso = herramientas.some((h) => h.nombre === 'proponer_cita' && citaHecha(h.resultado));
-  if (yaPropuso) return { yaPropuso, ofrecida: null };
+  const cita = herramientas.find((h) => h.nombre === 'proponer_cita' && citaHecha(h.resultado))?.resultado;
+  const yaPropuso = citaHecha(cita);
+  if (yaPropuso) return { yaPropuso, ofrecida: null, citaPrevia: cita };
   const consulta = [...herramientas].reverse().find((h) => h.nombre === 'consultar_disponibilidad');
   const pedida = (consulta?.resultado as { franja_pedida?: { inicio_iso?: unknown } | null } | undefined)?.franja_pedida;
   return { yaPropuso, ofrecida: typeof pedida?.inicio_iso === 'string' ? pedida.inicio_iso : null };
@@ -287,6 +290,22 @@ export function herramientasDeFila(toolCalls: unknown): { nombre: string; result
   return valor
     .filter((h): h is { nombre: string; resultado: unknown } => typeof h?.nombre === 'string')
     .map((h) => ({ nombre: h.nombre, resultado: h.resultado }));
+}
+
+/**
+ * Un mensaje que solo cierra la conversación ("no, eso es todo", "gracias"):
+ * sin pregunta y sin otra franja.
+ */
+export function esDespedida(texto: string): boolean {
+  if (texto.includes('?') || nombraFranja(texto)) return false;
+  return /^\s*no\b|\beso es todo\b|\bnada m[aá]s\b|\bgracias\b/i.test(texto);
+}
+
+/** Despedida tras una visita propuesta o reservada, con su estado real. */
+export function textoDespedida(cita: { resultado: 'propuesta' | 'confirmada'; etiqueta: string }): string {
+  return cita.resultado === 'confirmada'
+    ? `Con gusto. Tu visita del ${cita.etiqueta} sigue reservada; la verás en Mi cuenta. ¡Gracias por escribir!`
+    : `Con gusto. Tu solicitud de visita para el ${cita.etiqueta} sigue pendiente de que el propietario la acepte; te avisaremos aquí y en Mi cuenta. ¡Gracias por escribir!`;
 }
 
 /**
@@ -465,6 +484,22 @@ export async function responderConHerramientas(
   let modelo = '';
 
   const anterior = turnoAnterior(mensajes);
+  if (anterior.citaPrevia && esDespedida(ultimoDelComprador(mensajes))) {
+    // Con la visita ya propuesta, qwen2.5:7b contestaba el "no, eso es todo"
+    // con "ha sido confirmada" aun avisado de que no lo estaba.
+    return { texto: textoDespedida(anterior.citaPrevia), tokens, modelo, herramientas };
+  }
+  if (anterior.citaPrevia) {
+    // Tras proponerla, el modelo se despedía con "te veré el lunes a las 2"
+    // como si la visita ya estuviera confirmada (y la diera él).
+    historial.splice(sistema?.rol === 'system' ? 2 : 1, 0, {
+      rol: 'system',
+      contenido:
+        anterior.citaPrevia.resultado === 'confirmada'
+          ? `La visita del ${anterior.citaPrevia.etiqueta} ya quedó reservada. No vuelvas a proponerla.`
+          : `La visita del ${anterior.citaPrevia.etiqueta} ya se le envió al propietario y está PENDIENTE de que él la acepte: no digas que está confirmada ni que tú vas a mostrar la propiedad. No vuelvas a proponerla.`,
+    });
+  }
   const ultimo = ultimoDelComprador(mensajes);
   const pedido = pedidoDelComprador(mensajes, { sinRespaldo: anterior.yaPropuso });
 
