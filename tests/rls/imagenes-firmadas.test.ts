@@ -1,94 +1,112 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clienteAdmin, sesionVendedor } from './ayudantes'
+import { randomUUID } from 'node:crypto'
+import { clienteAdmin, clienteComo, crearUsuarioDePrueba, sesionVendedor } from './ayudantes'
+import { crearAlmacenMemoria } from '@/lib/almacenamiento/memoria'
+import { establecerAlmacenParaPruebas } from '@/lib/almacenamiento'
 
 // firmarImagenes() llama a crearClienteServidor(), que depende de cookies() de
 // next/headers -- solo resuelve dentro de una peticion real de Next. Aqui se
 // sustituye por el cliente autenticado que la prueba necesite en cada momento,
-// para ejercitar la funcion REAL (no una reescritura suya) contra la pila de
-// Supabase real y su RLS. El resto de la firma (BUCKET_PROPIEDADES, el uso de
-// createSignedUrls, el Map de salida) es exactamente el que corre en produccion.
+// para ejercitar la funcion REAL contra la pila de Supabase real y su RLS. El
+// almacen es el de memoria: firmar no toca R2 y devuelve memoria://<ruta>.
+vi.mock('server-only', () => ({}))
 let clienteActual: SupabaseClient
 
 vi.mock('@/lib/supabase/cliente-servidor', () => ({
   crearClienteServidor: async () => clienteActual,
 }))
 
-const { firmarImagenes, BUCKET_PROPIEDADES } = await import('@/lib/imagenes/firmar')
+const { firmarImagenes } = await import('@/lib/imagenes/firmar')
+
+const VIGENCIA_SEGUNDOS = 3600
+const SUPER_ADMIN = { correo: `firmas-super-${randomUUID()}@prueba.test`, password: 'ClaveDePrueba123!' }
+const admin = clienteAdmin()
+
+function urlFirmadaDe(ruta: string): string {
+  return `memoria://${ruta}?expira=${VIGENCIA_SEGUNDOS}`
+}
+
+/** Propiedad en borrador (privada) con una foto de su dueno. Devuelve la ruta de la foto. */
+async function fotoDeBorrador(duenoId: string, barrioId: string): Promise<string> {
+  const { data, error } = await admin.from('propiedades').insert({
+    vendedor_id: duenoId,
+    barrio_id: barrioId,
+    slug: `firmas-${randomUUID().slice(0, 8)}`,
+    titulo: 'Propiedad de prueba de firmas',
+    descripcion: 'Descripcion suficiente para la prueba.',
+    operacion: 'venta',
+    tipo_inmueble: 'casa',
+    precio: 100000000,
+    estado: 'borrador',
+  }).select('id').single()
+  if (error) throw error
+
+  const ruta = `${duenoId}/${data!.id}/${randomUUID()}.webp`
+  const { error: errorFoto } = await admin.from('imagenes_propiedad').insert({
+    propiedad_id: data!.id, ruta_storage: ruta, alt_text: 'Foto de prueba de firmas', orden: 0,
+  })
+  if (errorFoto) throw errorFoto
+  return ruta
+}
 
 describe('firmarImagenes', () => {
+  let almacen: ReturnType<typeof crearAlmacenMemoria>
   let clienteA: SupabaseClient
   let clienteB: SupabaseClient
+  let superAdmin: SupabaseClient
   let idA: string
-  let ruta: string
-  const contenido = 'contenido real de la imagen para la prueba de firma'
+  let rutaA: string
+  let rutaB: string
 
   beforeAll(async () => {
+    almacen = crearAlmacenMemoria()
+    establecerAlmacenParaPruebas(almacen)
+
     clienteA = await sesionVendedor()
     clienteB = await sesionVendedor()
-    const { data: usuarioA } = await clienteA.auth.getUser()
-    idA = usuarioA.user!.id
+    idA = (await clienteA.auth.getUser()).data.user!.id
+    const idB = (await clienteB.auth.getUser()).data.user!.id
 
-    ruta = `${idA}/firmada.webp`
-    const { error } = await clienteAdmin()
-      .storage.from(BUCKET_PROPIEDADES)
-      .upload(ruta, new TextEncoder().encode(contenido), { contentType: 'image/webp', upsert: true })
-    expect(error).toBeNull()
+    await crearUsuarioDePrueba({ ...SUPER_ADMIN, rol: 'super_admin' })
+    superAdmin = await clienteComo(SUPER_ADMIN.correo, SUPER_ADMIN.password)
+
+    const { data: barrio } = await admin.from('barrios').select('id').eq('slug', 'riomar').single()
+    rutaA = await fotoDeBorrador(idA, barrio!.id)
+    rutaB = await fotoDeBorrador(idB, barrio!.id)
   })
 
-  afterAll(async () => {
-    await clienteAdmin().storage.from(BUCKET_PROPIEDADES).remove([ruta])
+  afterAll(() => {
+    establecerAlmacenParaPruebas(null)
   })
 
-  it('CASO POSITIVO: el vendedor dueno firma su propia imagen y la URL sirve el archivo', async () => {
+  it('vendedor A: firma su ruta y NO la de B (CASO POSITIVO y denegacion en la misma prueba)', async () => {
     clienteActual = clienteA
-    const resultado = await firmarImagenes([ruta])
+    const resultado = await firmarImagenes([rutaA, rutaB])
 
+    // Positivo: la ruta propia se firma con la URL del almacen.
+    expect(resultado.get(rutaA)).toBe(urlFirmadaDe(rutaA))
+    // Denegacion: la ruta de B queda fuera del Map. El motivo es la RLS de
+    // imagenes_propiedad: la lectura como A no devuelve la fila de B (la
+    // propiedad es un borrador ajeno), asi que firmarImagenes() nunca la firma.
+    expect(resultado.has(rutaB)).toBe(false)
     expect(resultado.size).toBe(1)
-    const url = resultado.get(ruta)
-    expect(url).toBeTruthy()
 
-    const respuesta = await fetch(url!)
-    expect(respuesta.ok).toBe(true)
-    expect(await respuesta.text()).toBe(contenido)
+    const { data, error } = await clienteA.from('imagenes_propiedad')
+      .select('ruta_storage').eq('ruta_storage', rutaB)
+    expect(error).toBeNull()
+    expect(data).toEqual([])
   })
 
-  // El caso que de verdad importa: un vendedor NO puede usar firmarImagenes
-  // para sacar la imagen de otro vendedor.
-  //
-  // Averiguado empiricamente (ver el experimento contra la pila local antes de
-  // escribir esta prueba): createSignedUrls() es un batch call cuyo `error` de
-  // nivel superior queda en null aunque una de las rutas falle -- el fallo va
-  // por entrada, en `data[i].error` ("Either the object does not exist or you
-  // do not have access to it"), con `data[i].signedUrl` en null para esa
-  // entrada. La politica storage_propiedades_lectura (RLS sobre
-  // storage.objects, solo (storage.foldername(name))[1] = auth.uid()) se
-  // aplica en el momento de FIRMAR, no solo en el momento de descargar: para
-  // Storage, la fila de otro vendedor sencillamente "no existe" bajo el JWT de
-  // B, asi que no hay nada que firmar. El bucle de firmarImagenes() solo mete
-  // en el Map las entradas con signedUrl no nulo, asi que la ruta ajena queda
-  // fuera del resultado sin que la funcion necesite ningun chequeo adicional.
-  //
-  // No es el caso (verificado en el mismo experimento) de que se emita una
-  // firma y la denegacion aparezca recien en el fetch: aqui no llega a haber
-  // firma. Si esto cambiara -- por ejemplo, si createSignedUrls empezara a
-  // devolver una URL utilizable para la ruta ajena -- serIa un hallazgo grave
-  // de escalamiento de privilegios sobre fotos de otro vendedor, y esta
-  // prueba lo detectaria: resultado.size seria 1 en vez de 0.
-  it('el vendedor B NO puede firmar la imagen del vendedor A', async () => {
-    clienteActual = clienteB
-    const resultado = await firmarImagenes([ruta])
+  it('super_admin: puede firmar la ruta de A y la de B (la politica imagenes_lectura_super_admin lo permite)', async () => {
+    clienteActual = superAdmin
+    const resultado = await firmarImagenes([rutaA, rutaB])
 
-    expect(resultado.size).toBe(0)
-    expect(resultado.has(ruta)).toBe(false)
+    expect(resultado.size).toBe(2)
+    expect(resultado.get(rutaA)).toBe(urlFirmadaDe(rutaA))
+    expect(resultado.get(rutaB)).toBe(urlFirmadaDe(rutaB))
   })
 
-  // El brief hace que firmarImagenes() devuelva un Map vacio ante error en vez
-  // de lanzar (la imagen es accesoria; el panel debe seguir siendo usable).
-  // Esto fija esa decision como comportamiento, no como descuido: una ruta que
-  // no existe en el bucket produce el mismo patron por-entrada que el caso de
-  // arriba (error en `data[i].error`, `signedUrl` null, `error` de nivel
-  // superior en null) y firmarImagenes() no lanza -- devuelve un Map vacio.
   it('una ruta inexistente no lanza: firmarImagenes devuelve un Map vacio', async () => {
     clienteActual = clienteA
     const resultado = await firmarImagenes([`${idA}/no-existe-de-verdad.webp`])

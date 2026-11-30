@@ -8,6 +8,7 @@ import { idsFavoritos } from '@/lib/comprador/favoritos'
 import { cargarCiudad } from '@/lib/catalogo/ciudades'
 import { leerFiltros, type ParametrosCatalogo } from '@/lib/catalogo/filtros'
 import { listarPropiedadesPublicas, TAMANO_PAGINA } from '@/lib/catalogo/consultas'
+import { rankingSemantico } from '@/lib/catalogo/semantica'
 import { catalogoIndexable, metadatosCiudad } from '@/lib/catalogo/seo'
 import { FiltrosLaterales } from '@/components/catalogo/filtros-laterales'
 import { ListadoCatalogo } from '@/components/catalogo/listado-catalogo'
@@ -31,7 +32,9 @@ export default async function PaginaCiudad({ params, searchParams }: Entrada) {
   if (!Number.isSafeInteger(filtros.pagina * TAMANO_PAGINA)) filtros.pagina = 1
   const barrioPorId = new Map(ciudad.barrios.map((b) => [b.id, b]))
   const [{ propiedades, total }, sesion] = await Promise.all([
-    listarPropiedadesPublicas(crearClientePublico(), ciudad.barrios.map((b) => b.id), filtros),
+    // Texto libre: búsqueda semántica (Ollama + pgvector), o por palabras si no responde.
+    rankingSemantico(crearClientePublico(), filtros.texto)
+      .then((ranking) => listarPropiedadesPublicas(crearClientePublico(), ciudad.barrios.map((b) => b.id), filtros, ranking)),
     sesionActual(),
   ])
   const favoritos = sesion.idUsuario

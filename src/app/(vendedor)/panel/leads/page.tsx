@@ -7,6 +7,7 @@ import { DrawerConversacionIA } from '@/components/panel/drawer-conversacion-ia'
 import { Lock, Phone } from 'lucide-react'
 import { formatearFechaHora } from '@/lib/fechas/formato'
 import { AccionesLead } from './acciones-fila'
+import { RefrescoEnVivo } from '@/components/tiempo-real/refresco-en-vivo'
 
 export const metadata: Metadata = {
   title: 'Leads | Portal Inmobiliario',
@@ -31,6 +32,7 @@ export default async function PaginaLeads() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <h1 className="font-titulo text-3xl font-semibold text-tinta">Bandeja de leads</h1>
+      <RefrescoEnVivo tipos={['conversacion.actualizada']} />
       <p className="mt-1 text-tinta-suave">
         {pendientes} {pendientes === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}
       </p>

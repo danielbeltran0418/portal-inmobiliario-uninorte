@@ -2,6 +2,7 @@ import { expect, it, vi, beforeEach } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 vi.mock('server-only', () => ({}))
+vi.mock('@/lib/catalogo/semantica', () => ({ rankingSemantico: async () => null }))
 const ciudad = vi.fn()
 const listado = vi.fn()
 vi.mock('@/lib/catalogo/ciudades', () => ({ cargarCiudad: (...a: unknown[]) => ciudad(...a) }))
@@ -33,7 +34,7 @@ beforeEach(() => {
 
 it('lista las propiedades de todos los barrios de la ciudad, cada una enlazada a su barrio', async () => {
   const html = renderToStaticMarkup(await Ciudad(entrada()))
-  expect(listado).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2'], expect.objectContaining({ pagina: 1 }))
+  expect(listado).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2'], expect.objectContaining({ pagina: 1 }), null)
   expect(html).toMatch(/<h1[^>]*>Propiedades en Bogotá<\/h1>/)
   expect(html).toContain('href="/usaquen/casa-a1"')
 })
@@ -43,7 +44,7 @@ it('muestra los barrios de la ciudad como accesos y los mismos filtros laterales
   expect(html).toContain('href="/chapinero"')
   expect(html).toContain('href="/usaquen"')
   expect(html).toMatch(/<aside[\s\S]*name="estrato_min"[\s\S]*<\/aside>/)
-  expect(listado).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2'], expect.objectContaining({ estratoMin: 3 }))
+  expect(listado).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2'], expect.objectContaining({ estratoMin: 3 }), null)
 })
 
 it('una ciudad sin barrios activos es 404', async () => {

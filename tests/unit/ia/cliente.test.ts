@@ -1,220 +1,191 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('server-only', () => ({}));
+vi.mock('server-only', () => ({}))
 
-import { ejecutarInferenciaIA } from '@/lib/ia/cliente';
-import {
-  HERRAMIENTAS_IA,
-  ErrorIA,
-  EsquemaConsultarDisponibilidad,
-} from '@/lib/ia/tipos';
+import { ejecutarInferenciaIA } from '@/lib/ia/cliente'
+import { ErrorIA, type DefinicionHerramienta, type MensajeHistorial } from '@/lib/ia/tipos'
 
-describe('Cliente de inferencia IA', () => {
-  const envOriginal = { ...process.env };
+const MENSAJES: MensajeHistorial[] = [
+  { rol: 'system', contenido: 'Eres el asistente de la propiedad.' },
+  { rol: 'user', contenido: '¿Tiene parqueadero?' },
+]
+
+const HERRAMIENTA: DefinicionHerramienta = {
+  type: 'function',
+  function: {
+    name: 'consultar_disponibilidad',
+    description: 'Consulta franjas libres',
+    parameters: { type: 'object', properties: {} },
+  },
+}
+
+function respuestaOk(cuerpo: unknown) {
+  return { ok: true, status: 200, json: async () => cuerpo }
+}
+
+function cuerpoEnviado(fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> {
+  const init = fetchMock.mock.calls[0][1] as { body: string }
+  return JSON.parse(init.body) as Record<string, unknown>
+}
+
+describe('ejecutarInferenciaIA (Ollama)', () => {
+  const entornoOriginal = { ...process.env }
 
   beforeEach(() => {
-    vi.restoreAllMocks();
-    process.env = { ...envOriginal };
-  });
+    process.env = { ...entornoOriginal }
+    delete process.env.OLLAMA_URL
+    delete process.env.OLLAMA_MODELO_CHAT
+  })
 
   afterEach(() => {
-    process.env = { ...envOriginal };
-  });
+    vi.unstubAllGlobals()
+    process.env = { ...entornoOriginal }
+  })
 
-  it('1. ejecuta inferencia con respuesta de texto plano normal via OpenAI', async () => {
-    process.env.OPENAI_API_KEY = 'sk-test-openai';
-    delete process.env.GEMINI_API_KEY;
+  it('llama a /v1/chat/completions con el modelo del entorno, stream false y max_tokens', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    process.env.OLLAMA_MODELO_CHAT = 'modelo-propio:3b'
+    const fetchMock = vi.fn().mockResolvedValue(respuestaOk({ choices: [{ message: { content: 'Hola' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
 
-    const mockRespuesta = {
-      choices: [
-        {
-          message: {
-            role: 'assistant',
-            content: 'Hola, con gusto te brindo informacion sobre el inmueble.',
-          },
-        },
-      ],
-      usage: {
-        prompt_tokens: 120,
-        completion_tokens: 25,
-        total_tokens: 145,
-      },
-    };
+    await ejecutarInferenciaIA(MENSAJES)
 
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => mockRespuesta,
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('http://ollama.local:11434/v1/chat/completions')
+    const init = fetchMock.mock.calls[0][1] as { method: string; headers: Record<string, string> }
+    expect(init.method).toBe('POST')
+    expect(init.headers['Content-Type']).toBe('application/json')
+    const cuerpo = cuerpoEnviado(fetchMock)
+    expect(cuerpo.model).toBe('modelo-propio:3b')
+    expect(cuerpo.stream).toBe(false)
+    expect(cuerpo.max_tokens).toBe(1024)
+    expect(cuerpo.messages).toEqual([
+      { role: 'system', content: 'Eres el asistente de la propiedad.' },
+      { role: 'user', content: '¿Tiene parqueadero?' },
+    ])
+  })
 
-    const respuesta = await ejecutarInferenciaIA(
-      [
-        { rol: 'system', contenido: 'Eres un agente inmobiliario.' },
-        { rol: 'user', contenido: 'Tiene garaje?' },
-      ],
-      HERRAMIENTAS_IA
-    );
+  it('usa qwen2.5:7b como modelo por defecto y quita la barra final de OLLAMA_URL', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434///'
+    const fetchMock = vi.fn().mockResolvedValue(respuestaOk({ choices: [{ message: { content: 'ok' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
-    expect(respuesta.proveedor).toBe('openai');
-    expect(respuesta.modeloUtilizado).toBe('gpt-5.6-luna');
-    expect(respuesta.texto).toBe('Hola, con gusto te brindo informacion sobre el inmueble.');
-    expect(respuesta.tool_calls).toEqual([]);
-    expect(respuesta.tokens.total_tokens).toBe(145);
-  });
+    const respuesta = await ejecutarInferenciaIA(MENSAJES)
 
-  it('1b. acota los tokens de la respuesta: OpenAI con max_completion_tokens y Gemini con max_tokens', async () => {
-    const mockRespuesta = {
-      choices: [{ message: { role: 'assistant', content: 'ok' } }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    };
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => mockRespuesta,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const mensajes = [{ rol: 'user' as const, contenido: 'Hola' }];
+    expect(fetchMock.mock.calls[0][0]).toBe('http://ollama.local:11434/v1/chat/completions')
+    expect(cuerpoEnviado(fetchMock).model).toBe('qwen2.5:7b')
+    expect(respuesta.modeloUtilizado).toBe('qwen2.5:7b')
+  })
 
-    process.env.OPENAI_API_KEY = 'sk-test-openai';
-    delete process.env.GEMINI_API_KEY;
-    await ejecutarInferenciaIA(mensajes);
-    const cuerpoOpenAI = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(cuerpoOpenAI.max_completion_tokens).toBe(2048);
-    expect(cuerpoOpenAI.max_tokens).toBeUndefined();
+  it('no envía tools cuando no hay herramientas', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    const fetchMock = vi.fn().mockResolvedValue(respuestaOk({ choices: [{ message: { content: 'ok' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
 
-    delete process.env.OPENAI_API_KEY;
-    process.env.GEMINI_API_KEY = 'gemini-test';
-    await ejecutarInferenciaIA(mensajes, [], { maxTokens: 300 });
-    const cuerpoGemini = JSON.parse(fetchMock.mock.calls[1][1].body);
-    expect(cuerpoGemini.max_tokens).toBe(300);
-  });
+    await ejecutarInferenciaIA(MENSAJES, [])
 
-  it('2. ejecuta inferencia con emision de Function Calling estructurado y validado', async () => {
-    process.env.OPENAI_API_KEY = 'sk-test-openai';
+    const cuerpo = cuerpoEnviado(fetchMock)
+    expect(cuerpo).not.toHaveProperty('tools')
+    expect(cuerpo).not.toHaveProperty('tool_choice')
+  })
 
-    const mockRespuesta = {
-      choices: [
-        {
-          message: {
-            role: 'assistant',
-            content: null,
-            tool_calls: [
-              {
-                id: 'call_123',
-                type: 'function',
-                function: {
-                  name: 'consultar_disponibilidad',
-                  arguments: JSON.stringify({ dias: 7 }),
-                },
-              },
-            ],
-          },
-        },
-      ],
-      usage: {
-        prompt_tokens: 150,
-        completion_tokens: 20,
-        total_tokens: 170,
-      },
-    };
+  it('envía tools y tool_choice auto cuando hay herramientas', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    const fetchMock = vi.fn().mockResolvedValue(respuestaOk({ choices: [{ message: { content: 'ok' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
 
+    await ejecutarInferenciaIA(MENSAJES, [HERRAMIENTA])
+
+    const cuerpo = cuerpoEnviado(fetchMock)
+    expect(cuerpo.tools).toEqual([HERRAMIENTA])
+    expect(cuerpo.tool_choice).toBe('auto')
+  })
+
+  it('devuelve texto, tool_calls, tokens y proveedor ollama', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    const llamada = {
+      id: 'call_1',
+      type: 'function',
+      function: { name: 'proponer_cita', arguments: '{"inicio_iso":"2026-11-20T10:00:00-05:00"}' },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        respuestaOk({
+          choices: [{ message: { content: 'Te propongo una cita.', tool_calls: [llamada] } }],
+          usage: { prompt_tokens: 120, completion_tokens: 25, total_tokens: 145 },
+        })
+      )
+    )
+
+    const respuesta = await ejecutarInferenciaIA(MENSAJES, [HERRAMIENTA], { model: 'otro-modelo' })
+
+    expect(respuesta).toEqual({
+      texto: 'Te propongo una cita.',
+      tool_calls: [llamada],
+      tokens: { prompt_tokens: 120, completion_tokens: 25, total_tokens: 145 },
+      modeloUtilizado: 'otro-modelo',
+      proveedor: 'ollama',
+    })
+  })
+
+  it('devuelve texto null cuando el contenido está vacío o son solo espacios', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(respuestaOk({ choices: [{ message: { content: '   \n\t ' } }] }))
+    )
+    const conEspacios = await ejecutarInferenciaIA(MENSAJES)
+    expect(conEspacios.texto).toBeNull()
+    expect(conEspacios.tool_calls).toEqual([])
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(respuestaOk({ choices: [{ message: { content: '' } }] })))
+    const vacio = await ejecutarInferenciaIA(MENSAJES)
+    expect(vacio.texto).toBeNull()
+  })
+
+  it('HTTP 500 lanza ErrorIA IA004 sin incluir el cuerpo de la respuesta', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => mockRespuesta,
-      })
-    );
-
-    const respuesta = await ejecutarInferenciaIA(
-      [
-        { rol: 'system', contenido: 'Eres un agente inmobiliario.' },
-        { rol: 'user', contenido: 'Quisiera ver el apartamento esta semana.' },
-      ],
-      HERRAMIENTAS_IA
-    );
-
-    expect(respuesta.tool_calls).toHaveLength(1);
-    const toolCall = respuesta.tool_calls[0];
-    expect(toolCall.function.name).toBe('consultar_disponibilidad');
-
-    const args = JSON.parse(toolCall.function.arguments);
-    const validado = EsquemaConsultarDisponibilidad.safeParse(args);
-    expect(validado.success).toBe(true);
-    if (validado.success) {
-      expect(validado.data.dias).toBe(7);
-    }
-  });
-
-  it('3. realiza fallback transparente a Gemini si OpenAI arroja 500 o error de red', async () => {
-    process.env.OPENAI_API_KEY = 'sk-test-openai';
-    process.env.GEMINI_API_KEY = 'sk-test-gemini';
-
-    const mockRespuestaGemini = {
-      choices: [
-        {
-          message: {
-            role: 'assistant',
-            content: 'Respuesta generada por el modelo de respaldo Gemini 3.8 Flash.',
-          },
-        },
-      ],
-      usage: {
-        prompt_tokens: 95,
-        completion_tokens: 18,
-        total_tokens: 113,
-      },
-    };
-
-    const fetchMock = vi
-      .fn()
-      // Primer intento a OpenAI falla con 500 Internal Server Error
-      .mockResolvedValueOnce({
         ok: false,
         status: 500,
-        text: async () => 'Internal Server Error en OpenAI',
+        json: async () => ({ error: 'SECRETO del prompt del comprador' }),
       })
-      // Segundo intento a Gemini OpenAPI compat tiene exito
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => mockRespuestaGemini,
-      });
+    )
 
-    vi.stubGlobal('fetch', fetchMock);
+    const error = await ejecutarInferenciaIA(MENSAJES).catch((e: unknown) => e)
 
-    const respuesta = await ejecutarInferenciaIA(
-      [{ rol: 'user', contenido: 'Hola, hay disponibilidad manana?' }],
-      HERRAMIENTAS_IA
-    );
+    expect(error).toBeInstanceOf(ErrorIA)
+    expect(error).toMatchObject({ codigo: 'IA004' })
+    expect((error as Error).message).toContain('500')
+    expect((error as Error).message).not.toContain('SECRETO')
+  })
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
-    expect(fetchMock.mock.calls[1][0]).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
-    );
-    expect(respuesta.proveedor).toBe('gemini');
-    expect(respuesta.modeloUtilizado).toBe('gemini-3.8-flash');
-    expect(respuesta.texto).toBe('Respuesta generada por el modelo de respaldo Gemini 3.8 Flash.');
-  });
+  it('un fetch que rechaza lanza ErrorIA IA004', async () => {
+    process.env.OLLAMA_URL = 'http://ollama.local:11434'
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
 
-  it('4. maneja de forma segura la ausencia de API keys con error controlado IA004', async () => {
-    delete process.env.OPENAI_API_KEY;
-    delete process.env.GEMINI_API_KEY;
+    await expect(ejecutarInferenciaIA(MENSAJES)).rejects.toMatchObject({ codigo: 'IA004' })
+    await expect(ejecutarInferenciaIA(MENSAJES)).rejects.toBeInstanceOf(ErrorIA)
+  })
 
-    await expect(
-      ejecutarInferenciaIA([{ rol: 'user', contenido: 'Hola' }])
-    ).rejects.toThrow(ErrorIA);
+  it('OLLAMA_URL inválida lanza IA004 sin llamar a fetch; una válida sí llama', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuestaOk({ choices: [{ message: { content: 'ok' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
 
-    try {
-      await ejecutarInferenciaIA([{ rol: 'user', contenido: 'Hola' }]);
-    } catch (err) {
-      expect(err).toBeInstanceOf(ErrorIA);
-      expect((err as ErrorIA).codigo).toBe('IA004');
-    }
-  });
-});
+    process.env.OLLAMA_URL = 'ftp://x'
+    await expect(ejecutarInferenciaIA(MENSAJES)).rejects.toMatchObject({ codigo: 'IA004' })
+
+    process.env.OLLAMA_URL = 'http://x/a'
+    await expect(ejecutarInferenciaIA(MENSAJES)).rejects.toMatchObject({ codigo: 'IA004' })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    process.env.OLLAMA_URL = 'http://x:11434'
+    const respuesta = await ejecutarInferenciaIA(MENSAJES)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('http://x:11434/v1/chat/completions')
+    expect(respuesta.texto).toBe('ok')
+  })
+})

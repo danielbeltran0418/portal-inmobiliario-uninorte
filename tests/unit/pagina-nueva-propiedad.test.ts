@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
+// La cadena de imports llega a src/lib/almacenamiento, marcado con 'server-only'.
+vi.mock('server-only', () => ({}))
 
 const crearClienteServidor = vi.fn()
 const crearClienteAdmin = vi.fn()

@@ -23,6 +23,11 @@ interface Montaje {
 
 const montajes: Montaje[] = []
 
+/** Menú de secciones del panel del vendedor (NavegacionVendedor). */
+function menuDelPanel(pagina: Page) {
+  return pagina.getByRole('navigation', { name: 'Secciones del panel' })
+}
+
 /** Vendedor con propiedad y direccion, y un comprador con lead ACEPTADO. */
 async function montar(etiqueta: string): Promise<Montaje> {
   const sufijo = randomUUID()
@@ -99,7 +104,8 @@ test('recorrido completo: horario, reserva, visita en los dos paneles, mover y c
     // --- El vendedor define su horario: los siete dias, de 00:00 a 24:00 ---
     await entrarComo(vendedor, m.correoVendedor)
     await vendedor.goto('/panel')
-    await vendedor.getByRole('link', { name: 'Disponibilidad' }).click()
+    // El enlace existe en el menú y en los accesos rápidos: se usa el del menú.
+    await menuDelPanel(vendedor).getByRole('link', { name: 'Disponibilidad' }).click()
     await expect(vendedor).toHaveURL(/\/panel\/disponibilidad$/)
 
     for (const dia of ['1', '2', '3', '4', '5', '6', '7']) {
@@ -141,7 +147,8 @@ test('recorrido completo: horario, reserva, visita en los dos paneles, mover y c
 
     // --- El vendedor la ve en /panel/citas --------------------------------
     await vendedor.goto('/panel')
-    await vendedor.getByRole('link', { name: 'Visitas', exact: true }).click()
+    // Con visitas por confirmar el nombre lleva el contador ("Visitas 1 ..."), por eso /^Visitas/.
+    await menuDelPanel(vendedor).getByRole('link', { name: /^Visitas/ }).click()
     await expect(vendedor).toHaveURL(/\/panel\/citas$/)
     await expect(vendedor.getByText('Comprador E2E')).toBeVisible()
 

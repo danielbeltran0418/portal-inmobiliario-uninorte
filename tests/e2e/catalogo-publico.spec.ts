@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { clienteAdmin, crearUsuarioDePrueba } from '../rls/ayudantes'
+import { borrarFotoPrueba, r2Configurado, subirFotoPrueba } from './ayudantes-infra'
 
 const admin = clienteAdmin()
 let usuario = ''
@@ -22,10 +23,10 @@ test.beforeAll(async () => {
   // columna de `propiedades`.
   const { error: eUbicacion } = await admin.from('propiedades_ubicacion').insert({ propiedad_id: propiedad, direccion: 'DIRECCION SECRETA E2E' })
   if (eUbicacion) throw eUbicacion
-  ruta = `${usuario}/${propiedad}/foto.webp`
+  ruta = `${usuario}/${propiedad}/${randomUUID()}.webp`
   const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background: '#427166' } }).webp().toBuffer()
-  const { error: eSubida } = await admin.storage.from('propiedades').upload(ruta, bytes, { contentType: 'image/webp' })
-  if (eSubida) throw eSubida
+  // Fotos en Cloudflare R2 (Fase 1). Sin R2 configurado solo se crea la fila.
+  await subirFotoPrueba(ruta, bytes)
   const { error: eImagen } = await admin.from('imagenes_propiedad').insert({ propiedad_id: propiedad, ruta_storage: ruta, alt_text: 'Fachada de la casa del catálogo', orden: 0 })
   if (eImagen) throw eImagen
   const { error: ePublicar } = await admin.from('propiedades').update({ estado: 'publicada' }).eq('id', propiedad)
@@ -37,7 +38,7 @@ test.afterAll(async () => {
     await admin.from('rutas_publicas_propiedad').delete().eq('propiedad_id', propiedad)
   }
   if (ruta) {
-    await admin.storage.from('propiedades').remove([ruta])
+    await borrarFotoPrueba(ruta)
     await admin.from('limpieza_almacenamiento').delete().eq('ruta', ruta)
   }
   if (usuario) await admin.auth.admin.deleteUser(usuario)
@@ -70,8 +71,14 @@ test('visitante explora barrio, filtra, abre ficha y ve la foto sin dirección e
   await page.getByRole('link', { name: new RegExp(titulo) }).click()
   await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
   const imagen = page.getByRole('img', { name: 'Fachada de la casa del catálogo' })
-  await expect(imagen).toBeVisible()
-  await expect.poll(() => imagen.evaluate((nodo: HTMLImageElement) => nodo.naturalWidth)).toBe(80)
+  await expect(imagen).toBeAttached()
+  if (r2Configurado()) {
+    // La foto llega de R2 por la URL firmada que emite /imagen/[id].
+    await expect(imagen).toBeVisible()
+    await expect.poll(() => imagen.evaluate((nodo: HTMLImageElement) => nodo.naturalWidth)).toBe(80)
+  } else {
+    test.info().annotations.push({ type: 'omitido', description: 'Carga real de la foto: requiere R2 (docs/R2.md)' })
+  }
   expect(await page.content()).not.toContain('DIRECCION SECRETA E2E')
   await expect(page).toHaveTitle(new RegExp(titulo))
   // La canonica se comprueba sobre el HTML SERVIDO, no sobre el DOM, y el

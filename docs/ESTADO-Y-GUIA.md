@@ -292,8 +292,7 @@ Ninguna variable secreta de servidor debe llevar el prefijo NEXT_PUBLIC_.
 | CRON_SECRET | Solo servidor | **SÍ** | Secreto para autorizar llamadas a rutas /api/cron/* vía cabecera Authorization: Bearer <CRON_SECRET>. | Las rutas de cron responden 401 Unauthorized y ningún cron se ejecuta. |
 | GOOGLE_MAPS_API_KEY | Solo servidor | **SÍ** | Clave de Google Maps Static API para generar la imagen de zona aproximada (/imagen/zona/[id]). | /imagen/zona/[id] responde 404 (sin mapa) y la ficha pública no muestra el mapa. **Debe ir sin restricción de HTTP referrer** en Google Cloud Console porque la pide el servidor vía fetch. |
 | GOOGLE_MAPS_SIGNING_SECRET | Solo servidor | **SÍ** | Secreto criptográfico de firma de URL para Google Maps Static API (URL signing secret). | Opcional: las URLs de mapas estáticos se generan sin firma digital (funcionan con solo la clave, pero sin protección extra contra abuso de cuota si la clave se filtra). |
-| OPENAI_API_KEY | Solo servidor | **SÍ** | Clave de OpenAI para inferencia del asistente inteligente (modelo por defecto: gpt-5.6-luna). | Degrada automáticamente a Gemini si GEMINI_API_KEY está configurada. Si OpenAI falla en ejecución, hace fallback a Gemini con log de advertencia. Si faltan ambas claves, la inferencia falla arrojando ErrorIA('IA004'). |
-| GEMINI_API_KEY | Solo servidor | **SÍ** | Clave de Google Gemini para inferencia de IA (modelo: gemini-3.8-flash vía endpoint compatible con OpenAI). | Se utiliza únicamente OpenAI. Si OpenAI no está configurada o falla en ejecución, no hay proveedor secundario de respaldo y las llamadas de IA fallan con ErrorIA('IA004'). |
+| OLLAMA_URL, OLLAMA_MODELO_CHAT, OLLAMA_MODELO_EMBEDDINGS | Solo servidor | No | Servicio local de Ollama y modelos del asistente (qwen2.5:7b) y de los embeddings del RAG (bge-m3). Reemplazan a OpenAI y Gemini (ver docs/RAG.md). | El asistente responde con un mensaje fijo y el buscador usa la busqueda por palabras. |
 
 ---
 

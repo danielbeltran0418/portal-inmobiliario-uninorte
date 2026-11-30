@@ -12,6 +12,12 @@ vi.mock('@/lib/supabase/cliente-servidor', () => ({
 // aqui solo importa que cada accion lo pida con el evento correcto.
 const avisarCita = vi.fn()
 vi.mock('@/lib/notificaciones/citas', () => ({ avisarCita }))
+// Sin broker en la prueba: la cola cae al respaldo en linea, que es avisarCita.
+const encolarOEjecutar = vi.fn(async (_tarea: string, _datos: unknown, respaldo: () => Promise<unknown>) => {
+  await respaldo()
+  return 'en_linea'
+})
+vi.mock('@/lib/colas/publicador', () => ({ encolarOEjecutar }))
 
 const ACTOR = '5b7e9c11-2d4f-4a6b-8c1d-3e5f7a9b1c2d'
 
@@ -75,6 +81,7 @@ describe('reservarCita', () => {
     expect(await reservarCita({}, formulario({ lead_id: LEAD, inicio: FRANJA }))).toEqual({ hecho: true })
     expect(escrituras).toEqual([`reservada ${FRANJA}`])
     expect(avisarCita).toHaveBeenCalledWith(CITA, 'reservada', ACTOR)
+    expect(encolarOEjecutar).toHaveBeenCalledWith('cita.avisar', { citaId: CITA, evento: 'reservada', actorId: ACTOR }, expect.any(Function))
     expect(revalidatePath).toHaveBeenCalledWith('/mi-cuenta')
     expect(revalidatePath).toHaveBeenCalledWith('/panel/citas')
   })
@@ -124,6 +131,7 @@ describe('moverCita', () => {
     expect(await moverCita({}, formulario({ cita_id: CITA, inicio: OTRA_FRANJA }))).toEqual({ hecho: true })
     expect(escrituras).toEqual([`movida ${OTRA_FRANJA}`])
     expect(avisarCita).toHaveBeenCalledWith(CITA, 'movida', ACTOR)
+    expect(encolarOEjecutar).toHaveBeenCalledWith('cita.avisar', { citaId: CITA, evento: 'movida', actorId: ACTOR }, expect.any(Function))
     expect(revalidatePath).toHaveBeenCalledWith('/mi-cuenta')
     expect(revalidatePath).toHaveBeenCalledWith('/panel/citas')
   })
@@ -151,6 +159,7 @@ describe('cancelarCita', () => {
     expect(await cancelarCita({}, formulario({ cita_id: CITA }))).toEqual({ hecho: true })
     expect(escrituras).toEqual(['cancelada'])
     expect(avisarCita).toHaveBeenCalledWith(CITA, 'cancelada', ACTOR)
+    expect(encolarOEjecutar).toHaveBeenCalledWith('cita.avisar', { citaId: CITA, evento: 'cancelada', actorId: ACTOR }, expect.any(Function))
     expect(revalidatePath).toHaveBeenCalledWith('/mi-cuenta')
   })
 

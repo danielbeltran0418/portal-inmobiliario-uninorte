@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { clienteAdmin, crearUsuarioDePrueba } from '../rls/ayudantes'
+import { borrarFotoPrueba, exigirWorkersYTiempoReal, subirFotoPrueba } from './ayudantes-infra'
 
 const admin = clienteAdmin()
 const sufijo = randomUUID()
@@ -33,6 +34,8 @@ async function enviarYEsperar(page: Page, boton: string) {
 }
 
 test.beforeAll(async () => {
+  // El recorrido pasa por el worker (RabbitMQ) y el WebSocket: sin ellos, fallar ya.
+  await exigirWorkersYTiempoReal()
   vendedorId = await crearUsuarioDePrueba({
     correo: CORREO_VENDEDOR,
     password: PASSWORD,
@@ -77,15 +80,13 @@ test.beforeAll(async () => {
   propiedadId = propiedad!.id as string
   rutaFicha = `/${barrio.slug}/${SLUG}`
 
-  rutaStorage = `${vendedorId}/${propiedadId}/foto.webp`
+  rutaStorage = `${vendedorId}/${propiedadId}/${randomUUID()}.webp`
   const bytes = await sharp({
     create: { width: 80, height: 60, channels: 3, background: '#3b82f6' },
   })
     .webp()
     .toBuffer()
-  await admin.storage
-    .from('propiedades')
-    .upload(rutaStorage, bytes, { contentType: 'image/webp' })
+  await subirFotoPrueba(rutaStorage, bytes)
 
   await admin.from('imagenes_propiedad').insert({
     propiedad_id: propiedadId,
@@ -106,7 +107,7 @@ test.afterAll(async () => {
     await admin.from('rutas_publicas_propiedad').delete().eq('propiedad_id', propiedadId)
   }
   if (rutaStorage) {
-    await admin.storage.from('propiedades').remove([rutaStorage])
+    await borrarFotoPrueba(rutaStorage)
     await admin.from('limpieza_almacenamiento').delete().eq('ruta', rutaStorage)
   }
   if (vendedorId) await admin.auth.admin.deleteUser(vendedorId)
@@ -129,15 +130,20 @@ test.describe('Recorrido de Agentes IA de punta a punta', () => {
     await pageComprador.fill('textarea[name="mensaje"]', MENSAJE_INICIAL)
     await enviarYEsperar(pageComprador, 'Enviar mensaje')
 
-    // Pasa directo al chat con el asistente, sin que el vendedor acepte nada
+    // Pasa directo al chat con el asistente, sin que el vendedor acepte nada.
+    // La respuesta la produce el worker de lead.atender (RabbitMQ) con el
+    // modelo local y llega por el WebSocket: la pagina se actualiza SOLA, sin
+    // recargar. 90 s: la primera inferencia carga el modelo en la GPU.
     await expect(pageComprador).toHaveURL(/\/mi-cuenta\/chat\/[0-9a-f-]+$/, { timeout: 15000 })
-    await expect(pageComprador.locator('[data-testid="mensaje-agente_ia"]').first()).toBeVisible({ timeout: 10000 })
+    await expect(pageComprador.getByRole('status').filter({ hasText: 'Actualización en vivo' })).toBeVisible({ timeout: 15000 })
+    await expect(pageComprador.locator('[data-testid="mensaje-agente_ia"]').first()).toBeVisible({ timeout: 90000 })
 
-    // 2. Drenar leads_nuevos_idx via cron HTTP endpoint
+    // 2. El antiguo cron ahora solo encola el barrido (lo hace el worker).
     const cronSecret = process.env.CRON_SECRET || 'desarrollo-cron-secreto-2026'
-    await pageComprador.request.get('/api/cron/procesar-leads', {
+    const disparo = await pageComprador.request.get('/api/cron/procesar-leads', {
       headers: { authorization: `Bearer ${cronSecret}` },
     })
+    expect(disparo.status()).toBe(202)
 
     // 3. Comprador va a /mi-cuenta y revisa la respuesta del asistente
     await pageComprador.goto('/mi-cuenta')

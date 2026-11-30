@@ -3,9 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
-import { crearClienteAdmin } from '@/lib/supabase/cliente-admin'
 import { mapearError, MENSAJE_GENERICO } from '@/lib/errores/mapear'
-import { BUCKET_PROPIEDADES } from '@/lib/imagenes/firmar'
+import { obtenerAlmacen } from '@/lib/almacenamiento'
 import {
   procesarImagen, TIPOS_ACEPTADOS, TAMANO_MAXIMO_BYTES, MAXIMO_IMAGENES_POR_PROPIEDAD,
 } from '@/lib/imagenes/procesar'
@@ -65,8 +64,8 @@ export async function subirImagen(
   // existentes en vez de derivarlo del conteo: `max(orden) + 1` no puede
   // colisionar con ninguna fila que ya exista, sea cual sea el hueco dejado
   // por un borrado anterior.
-  // La subida a Storage va con service_role (el vendedor ya no tiene INSERT
-  // en el bucket, 20261014000200), asi que la pertenencia se comprueba aqui,
+  // La subida a R2 va con las credenciales del servidor (el vendedor nunca
+  // escribe en el bucket directamente), asi que la pertenencia se comprueba aqui,
   // ANTES de subir nada, y no se deja a RLS: filtro explicito por
   // vendedor_id, como en toda consulta de "mis propiedades".
   const { data: propia } = await supabase
@@ -104,11 +103,12 @@ export async function subirImagen(
 
   // Solo el servidor sube (L2 de la auditoria): asi toda foto del bucket ha
   // pasado por procesarImagen(), que descarta el EXIF y la posicion GPS.
-  const almacen = crearClienteAdmin().storage.from(BUCKET_PROPIEDADES)
-  const { error: errorSubida } = await almacen
-    .upload(ruta, procesada, { contentType: 'image/webp' })
-
-  if (errorSubida) { mapearError(errorSubida); return { error: MENSAJE_GENERICO } }
+  const almacen = obtenerAlmacen()
+  try {
+    await almacen.subir(ruta, procesada, 'image/webp')
+  } catch {
+    return { error: MENSAJE_GENERICO }
+  }
 
   const { error: errorFila } = await supabase.from('imagenes_propiedad').insert({
     propiedad_id: propiedadId, ruta_storage: ruta, alt_text: altText, orden: siguienteOrden,
@@ -121,7 +121,7 @@ export async function subirImagen(
   // alimenta al BORRAR una fila de imagenes_propiedad, y aqui nunca hubo
   // fila). Se borra a mano en este camino, no se deja para el drenado.
   if (errorFila) {
-    await almacen.remove([ruta])
+    await almacen.borrar([ruta])
     // IM001: tope de fotos de la base (20261014000200), por si otra subida
     // simultanea gano la carrera al conteo de arriba.
     if (errorFila.code === 'IM001') {
@@ -147,12 +147,13 @@ export async function eliminarImagen(imagenId: string, propiedadId: string): Pro
 
   // El trigger imagenes_encolar_limpieza (20260904000400) ya anoto la ruta
   // en limpieza_almacenamiento en cuanto el DELETE de arriba se confirmo. Se
-  // intenta borrar el archivo aqui, con el cliente del propio vendedor
-  // (storage_propiedades_borrado se lo permite, es su propia carpeta); si
+  // intenta borrar el archivo de R2 aqui. La ruta es segura de borrar con las
+  // credenciales del servidor porque sale de la fila que el propio DELETE
+  // devolvio, y ese DELETE paso por RLS (solo afecta filas del vendedor). Si
   // esta llamada fallara, la ruta ya anotada queda pendiente para el
   // proximo drenado de eliminarPropiedad() -- basura acumulada, nunca un
   // archivo perdido sin registro de que falta borrarlo.
-  await supabase.storage.from(BUCKET_PROPIEDADES).remove([data[0]!.ruta_storage])
+  await obtenerAlmacen().borrar([data[0]!.ruta_storage])
 
   revalidatePath(`/panel/propiedades/${propiedadId}`)
   return {}

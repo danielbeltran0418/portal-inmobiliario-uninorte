@@ -21,12 +21,12 @@
 import { config } from 'dotenv'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { fotoComoWebp, fotosDePrueba } from './fotos-prueba'
+import { crearAlmacenR2 } from '../src/lib/almacenamiento/r2'
+import { fotoComoWebp, fotosDePropiedad, type ClaveFotos } from './fotos-prueba'
 
 config({ path: '.env.local', quiet: true })
 
 const PREFIJO_SLUG = 'prueba-moderacion-'
-const BUCKET = 'propiedades'
 
 type Estado = 'publicada' | 'en_revision' | 'pausada' | 'rechazada'
 
@@ -41,6 +41,8 @@ interface Semilla {
   area: number
   barrio: string
   estado: Estado
+  /** Juego de 6 fotos de scripts/fotos-prueba/ hecho para esta ficha. */
+  fotos: ClaveFotos
 }
 
 /**
@@ -52,61 +54,61 @@ const SEMILLAS: Semilla[] = [
     titulo: 'Apartamento con vista al mar en Riomar',
     descripcion: 'Apartamento de 3 habitaciones en piso 12, con balcon y vista al mar. Sala-comedor amplia, cocina integral, estudio y zona de ropas. El conjunto tiene piscina, gimnasio y parqueadero cubierto. A 5 minutos del Buenavista.',
     operacion: 'venta', tipo: 'apartamento', precio: 780_000_000, habitaciones: 3, banos: 2, area: 110,
-    barrio: 'riomar', estado: 'publicada',
+    barrio: 'riomar', estado: 'publicada', fotos: 'riomar-vista-mar',
   },
   {
     titulo: 'Casa familiar en Villa Santos con patio',
     descripcion: 'Casa de dos pisos con 4 habitaciones (la principal con vestier y bano), sala, comedor, cocina remodelada, patio amplio con arboles frutales y terraza en el segundo piso. Garaje para 2 carros. Cerca a colegios y centros comerciales.',
     operacion: 'venta', tipo: 'casa', precio: 950_000_000, habitaciones: 4, banos: 3, area: 220,
-    barrio: 'villa-santos', estado: 'publicada',
+    barrio: 'villa-santos', estado: 'publicada', fotos: 'villa-santos-patio',
   },
   {
     titulo: 'Apartaestudio amoblado en El Prado',
     descripcion: 'Apartaestudio amoblado con cama doble, escritorio, cocineta equipada y bano con agua caliente. Aire acondicionado e internet incluidos, igual que agua y gas. Ideal para estudiantes o profesionales, a pasos de la Cra. 54.',
     operacion: 'arriendo', tipo: 'apartamento', precio: 1_600_000, habitaciones: 1, banos: 1, area: 38,
-    barrio: 'el-prado', estado: 'publicada',
+    barrio: 'el-prado', estado: 'publicada', fotos: 'el-prado-apartaestudio',
   },
   {
     titulo: 'Local comercial esquinero en Boston',
     descripcion: 'Local esquinero de 65 m2 sobre via principal con alto flujo peatonal y vehicular. Doble fachada en vidrio, bano, deposito y punto de agua. Apto para comercio, restaurante o consultorio.',
     operacion: 'arriendo', tipo: 'local', precio: 4_500_000, habitaciones: null, banos: 1, area: 65,
-    barrio: 'boston', estado: 'publicada',
+    barrio: 'boston', estado: 'publicada', fotos: 'boston-local-esquinero',
   },
   {
     titulo: 'Casa amplia en Alto Prado con piscina',
     descripcion: 'Casa esquinera de 5 habitaciones, cada una con bano privado. Sala-comedor de doble altura, cocina abierta con isla, estudio, piscina y jardin. Garaje para 3 carros y cuarto de servicio. Calle tranquila a dos cuadras de la Cra. 53.',
     operacion: 'venta', tipo: 'casa', precio: 2_100_000_000, habitaciones: 5, banos: 4, area: 300,
-    barrio: 'alto-prado', estado: 'publicada',
+    barrio: 'alto-prado', estado: 'publicada', fotos: 'alto-prado-piscina',
   },
   {
     titulo: 'Oficina en Ciudad Jardin lista para estrenar',
     descripcion: 'Oficina de 45 m2 en piso 6 con vista a la ciudad. Dos espacios de trabajo, sala de reuniones pequena, bano privado y cocineta. Aire acondicionado central, piso en porcelanato y un parqueadero. Edificio con recepcion y vigilancia 24 horas.',
     operacion: 'arriendo', tipo: 'oficina', precio: 2_800_000, habitaciones: null, banos: 1, area: 45,
-    barrio: 'ciudad-jardin', estado: 'publicada',
+    barrio: 'ciudad-jardin', estado: 'publicada', fotos: 'ciudad-jardin-oficina',
   },
   {
     titulo: 'Lote para construir en Miramar',
     descripcion: 'Lote plano de 250 m2 (10 x 25) en zona residencial consolidada, con acometidas de agua, luz y gas en el frente. Permite construir vivienda de hasta 3 pisos segun el POT.',
     operacion: 'venta', tipo: 'lote', precio: 420_000_000, habitaciones: null, banos: null, area: 250,
-    barrio: 'miramar', estado: 'en_revision',
+    barrio: 'miramar', estado: 'en_revision', fotos: 'miramar-lote',
   },
   {
     titulo: 'Penthouse duplex en Riomar con terraza',
     descripcion: 'Penthouse de dos niveles con 3 habitaciones, estudio y terraza privada con BBQ. Cocina integral abierta, zona de ropas y deposito. El conjunto tiene piscina, gimnasio, salon social y dos parqueaderos cubiertos.',
     operacion: 'venta', tipo: 'apartamento', precio: 1_350_000_000, habitaciones: 3, banos: 3, area: 180,
-    barrio: 'riomar', estado: 'en_revision',
+    barrio: 'riomar', estado: 'en_revision', fotos: 'riomar-penthouse',
   },
   {
     titulo: 'Casa en La Concepcion para arriendo',
     descripcion: 'Casa de un piso con 3 habitaciones, 2 banos, sala-comedor, cocina integral, patio y zona de ropas. Garaje cubierto para un carro. Sector tranquilo, cerca a rutas de transporte y al centro comercial Portal del Prado.',
     operacion: 'arriendo', tipo: 'casa', precio: 2_300_000, habitaciones: 3, banos: 2, area: 140,
-    barrio: 'la-concepcion', estado: 'pausada',
+    barrio: 'la-concepcion', estado: 'pausada', fotos: 'la-concepcion-casa',
   },
   {
     titulo: 'Apartamento en Villa Carolina cerca a la Cra. 51B',
     descripcion: 'Apartamento de 2 habitaciones y 2 banos en piso 4, con balcon y buena ventilacion. Cocina integral, zona de ropas independiente y un parqueadero. Conjunto con piscina y parque infantil, cerca a supermercados y colegios.',
     operacion: 'venta', tipo: 'apartamento', precio: 520_000_000, habitaciones: 2, banos: 2, area: 80,
-    barrio: 'villa-carolina', estado: 'rechazada',
+    barrio: 'villa-carolina', estado: 'rechazada', fotos: 'villa-carolina-apartamento',
   },
 ]
 
@@ -133,6 +135,8 @@ async function main() {
   }
 
   const admin = createClient(url, clave, { auth: { persistSession: false } })
+  // Fotos en Cloudflare R2 (no en Supabase Storage). Lee R2_* del entorno.
+  const almacen = crearAlmacenR2()
 
   if (process.argv.includes('--limpiar')) {
     const { data: filas, error } = await admin
@@ -140,7 +144,15 @@ async function main() {
     if (error) throw error
     const rutas = (filas ?? []).flatMap((f) =>
       (f.imagenes_propiedad as { ruta_storage: string }[]).map((i) => i.ruta_storage))
-    if (rutas.length) await admin.storage.from(BUCKET).remove(rutas)
+    if (rutas.length) {
+      // borrar() devuelve solo las rutas confirmadas. Si R2 deja alguna, no se
+      // borra su fila: si no, quedaria un objeto huerfano sin registro.
+      const confirmadas = new Set(await almacen.borrar(rutas))
+      const pendientes = rutas.filter((ruta) => !confirmadas.has(ruta))
+      if (pendientes.length) {
+        throw new Error(`R2 no confirmo el borrado de ${pendientes.length} fotos. Repite --limpiar.`)
+      }
+    }
     const { error: errBorrado } = await admin.from('propiedades').delete().like('slug', `${PREFIJO_SLUG}%`)
     if (errBorrado) throw errBorrado
     console.log(`Borradas ${filas?.length ?? 0} publicaciones de prueba.`)
@@ -196,19 +208,17 @@ async function main() {
     }).select('id').single()
     if (error) throw error
 
-    // Fotos reales de scripts/fotos-prueba/ (la primera es la portada), con el
+    // Las 6 fotos de scripts/fotos-prueba/<clave>/ (la primera es la portada), con el
     // mismo procesamiento y la misma forma de ruta que acciones-imagenes.ts:
     // <uid>/<propiedad>/<uuid>.webp -- la base rechaza cualquier otra ruta.
-    for (const [orden, foto] of fotosDePrueba(s.tipo).entries()) {
+    for (const [orden, foto] of fotosDePropiedad(s.fotos).entries()) {
       const ruta = `${vendedorId}/${prop.id}/${randomUUID()}.webp`
-      const { error: errSubida } = await admin.storage.from(BUCKET)
-        .upload(ruta, await fotoComoWebp(foto), { contentType: 'image/webp' })
-      if (errSubida) throw errSubida
+      await almacen.subir(ruta, await fotoComoWebp(foto.ruta), 'image/webp')
 
       const { error: errImagen } = await admin.from('imagenes_propiedad').insert({
         propiedad_id: prop.id,
         ruta_storage: ruta,
-        alt_text: orden === 0 ? `Foto de ${s.titulo}` : `Interior de ${s.titulo}`,
+        alt_text: foto.alt,
         orden,
       })
       if (errImagen) throw errImagen

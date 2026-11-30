@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { solicitarIndexado } from '@/lib/rag/solicitar'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerCoordenadas } from '@/lib/mapa/coordenadas'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
@@ -22,7 +23,7 @@ import {
   MENSAJE_UBICACION_NO_GUARDADA,
 } from '@/lib/errores/mapear'
 import { generarSlug } from '@/lib/propiedades/slug'
-import { BUCKET_PROPIEDADES } from '@/lib/imagenes/firmar'
+import { obtenerAlmacen } from '@/lib/almacenamiento'
 
 export interface EstadoPropiedad {
   error?: string
@@ -225,6 +226,10 @@ export async function actualizarPropiedad(
       { onConflict: 'propiedad_id' },
     )
 
+  // Titulo, descripcion o rasgos pudieron cambiar: el worker reindexa si
+  // esta publicada (y no hace nada si el texto indexado es el mismo).
+  await solicitarIndexado(id)
+
   if (errorUbicacion) {
     mapearError(errorUbicacion)
     revalidatePath(`/panel/propiedades/${id}`)
@@ -321,6 +326,9 @@ export async function cambiarEstado(id: string, estadoPedido: EstadoDestino): Pr
   // RLS deniega filtrando filas: cero filas significa "no es tuya".
   if (!data || data.length === 0) return { error: MENSAJE_GENERICO }
 
+  // Publicar la mete al indice semantico; pausar o vender la saca.
+  await solicitarIndexado(id)
+
   revalidatePath('/panel')
   revalidatePath(`/panel/propiedades/${id}`)
   return {}
@@ -357,7 +365,7 @@ export async function eliminarPropiedad(id: string): Promise<EstadoPropiedad> {
  * que fallara (ver el comentario de mas abajo) se intenta de nuevo aqui, sin
  * necesitar un job aparte.
  *
- * Si el borrado en Storage falla para alguna ruta, esa fila NO se quita de
+ * Si el borrado en R2 falla para alguna ruta, esa fila NO se quita de
  * la cola: se queda pendiente para el proximo drenado. Basura acumulada en
  * la cola, nunca un archivo perdido sin registro de que falta borrarlo.
  */
@@ -373,11 +381,11 @@ async function drenarLimpieza(): Promise<void> {
 
   if (!pendientes || pendientes.length === 0) return
 
-  const { data: borrados } = await admin.storage
-    .from(BUCKET_PROPIEDADES)
-    .remove(pendientes.map((p) => p.ruta))
+  // borrar() de R2 cuenta como cumplida tambien una ruta que ya no existia, asi
+  // que la cola no se queda con filas que nunca se van a poder drenar.
+  const borradas = await obtenerAlmacen().borrar(pendientes.map((p) => p.ruta))
 
-  const rutasBorradas = new Set((borrados ?? []).map((o) => o.name))
+  const rutasBorradas = new Set(borradas)
   const idsCumplidos = pendientes.filter((p) => rutasBorradas.has(p.ruta)).map((p) => p.id)
 
   if (idsCumplidos.length > 0) {

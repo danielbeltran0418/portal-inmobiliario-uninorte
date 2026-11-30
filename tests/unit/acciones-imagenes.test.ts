@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const getUser = vi.fn()
 const insertMock = vi.fn()
 const resultadoExistentesMock = vi.fn()
-const uploadMock = vi.fn()
-const removeMock = vi.fn()
+const subirMock = vi.fn()
+const borrarMock = vi.fn()
 const rpcMock = vi.fn()
 const resultadoOrdenMock = vi.fn()
 const resultadoBorradoMock = vi.fn()
@@ -21,11 +21,13 @@ const propiaMock = vi.fn()
 // necesitan ejercitar tal cual las usa produccion.
 vi.mock('@/lib/supabase/cliente-servidor', () => ({ crearClienteServidor }))
 vi.mock('next/cache', () => ({ revalidatePath }))
-// subirImagen() sube con service_role (L2): mismo almacen falso, para que las
-// aserciones sobre upload/remove valgan igual.
-vi.mock('@/lib/supabase/cliente-admin', () => ({
-  crearClienteAdmin: () => ({
-    storage: { from: (bucket: string) => ({ upload: (...a: unknown[]) => uploadMock(bucket, ...a), remove: (...a: unknown[]) => removeMock(bucket, ...a) }) },
+// Las fotos estan en R2: subirImagen() y eliminarImagen() hablan con el almacen
+// de src/lib/almacenamiento. Se sustituye por uno falso con las dos operaciones
+// que usan, y las aserciones miran ese almacen.
+vi.mock('@/lib/almacenamiento', () => ({
+  obtenerAlmacen: () => ({
+    subir: (...a: unknown[]) => subirMock(...a),
+    borrar: (...a: unknown[]) => borrarMock(...a),
   }),
 }))
 vi.mock('@/lib/imagenes/procesar', async (importarOriginal) => {
@@ -36,7 +38,6 @@ vi.mock('@/lib/imagenes/procesar', async (importarOriginal) => {
 const { subirImagen, eliminarImagen, reordenarImagen } = await import(
   '@/app/(vendedor)/panel/propiedades/[id]/acciones-imagenes'
 )
-const { BUCKET_PROPIEDADES } = await import('@/lib/imagenes/firmar')
 
 function clienteFalso() {
   return {
@@ -58,7 +59,6 @@ function clienteFalso() {
       // eliminarImagen(): .delete().eq('id', imagenId).select('ruta_storage')
       delete: () => ({ eq: () => ({ select: () => resultadoBorradoMock() }) }),
     }),
-    storage: { from: (bucket: string) => ({ upload: (...a: unknown[]) => uploadMock(bucket, ...a), remove: (...a: unknown[]) => removeMock(bucket, ...a) }) },
     rpc: (nombre: string, args: unknown) => rpcMock(nombre, args),
   }
 }
@@ -84,8 +84,8 @@ describe('subirImagen', () => {
     getUser.mockReset().mockResolvedValue({ data: { user: { id: 'vendedor-1' } } })
     insertMock.mockReset().mockResolvedValue({ error: null })
     resultadoExistentesMock.mockReset().mockResolvedValue({ data: [] })
-    uploadMock.mockReset().mockResolvedValue({ error: null })
-    removeMock.mockReset().mockResolvedValue({ data: [] })
+    subirMock.mockReset().mockResolvedValue(undefined)
+    borrarMock.mockReset().mockResolvedValue([])
     procesarImagenMock.mockReset().mockResolvedValue(Buffer.from('webp-procesado'))
     propiaMock.mockReset().mockResolvedValue({ data: { id: 'prop-1' } })
     crearClienteServidor.mockReset().mockResolvedValue(clienteFalso())
@@ -162,7 +162,7 @@ describe('subirImagen', () => {
 
     expect(r.error).toBeTruthy()
     expect(procesarImagenMock).not.toHaveBeenCalled()
-    expect(uploadMock).not.toHaveBeenCalled()
+    expect(subirMock).not.toHaveBeenCalled()
   })
 
   it('si la base corta por el tope de fotos (IM001), borra el archivo subido y lo dice', async () => {
@@ -174,7 +174,7 @@ describe('subirImagen', () => {
     )
 
     expect(r.error).toMatch(/12 fotos/)
-    expect(removeMock).toHaveBeenCalled()
+    expect(borrarMock).toHaveBeenCalled()
   })
 
   it('con 12 imagenes ya subidas, rechaza la 13a sin procesar ni subir a Storage', async () => {
@@ -189,7 +189,7 @@ describe('subirImagen', () => {
 
     expect(r.error).toBe('Maximo 12 fotos por propiedad.')
     expect(procesarImagenMock).not.toHaveBeenCalled()
-    expect(uploadMock).not.toHaveBeenCalled()
+    expect(subirMock).not.toHaveBeenCalled()
   })
 
   // Hallazgo Importante de la revision final de rama: el codigo anterior
@@ -237,12 +237,13 @@ describe('subirImagen', () => {
     )
 
     expect(r.error).toBe('No pudimos procesar esa imagen. Prueba con otra.')
-    expect(uploadMock).not.toHaveBeenCalled()
+    expect(subirMock).not.toHaveBeenCalled()
     expect(insertMock).not.toHaveBeenCalled()
   })
 
   // La ruta generada debe empezar por el uid del vendedor: es lo que exige
-  // storage_propiedades_escritura (RLS de Storage, SP0).
+  // Antes lo exigia la RLS de Storage (storage_propiedades_escritura); ahora lo
+  // exige validar_ruta_imagen en la base y el propio servidor al generar la ruta.
   it('sube con una ruta que empieza por <uid>/<propiedad_id>/ y termina en .webp', async () => {
     const r = await subirImagen(
       {},
@@ -250,15 +251,15 @@ describe('subirImagen', () => {
     )
 
     expect(r).toEqual({})
-    const [, ruta] = uploadMock.mock.calls[0]!
+    const [ruta] = subirMock.mock.calls[0]!
     expect(ruta).toMatch(/^vendedor-1\/prop-1\/[0-9a-f-]{36}\.webp$/)
     const payload = insertMock.mock.calls[0]![0] as Record<string, unknown>
     expect(payload.ruta_storage).toBe(ruta)
     expect(revalidatePath).toHaveBeenCalledWith('/panel/propiedades/prop-1')
   })
 
-  it('si falla la subida a Storage, responde el mensaje generico y no inserta la fila', async () => {
-    uploadMock.mockResolvedValue({ error: { code: 'x' } })
+  it('si falla la subida a R2, responde el mensaje generico y no inserta la fila', async () => {
+    subirMock.mockRejectedValue(new Error('R2 no responde'))
 
     const r = await subirImagen(
       {},
@@ -282,9 +283,8 @@ describe('subirImagen', () => {
     )
 
     expect(r.error).toBeTruthy()
-    expect(removeMock).toHaveBeenCalledTimes(1)
-    const [bucket, [rutaBorrada]] = removeMock.mock.calls[0] as [string, string[]]
-    expect(bucket).toBe(BUCKET_PROPIEDADES)
+    expect(borrarMock).toHaveBeenCalledTimes(1)
+    const [[rutaBorrada]] = borrarMock.mock.calls[0] as [string[]]
     expect(rutaBorrada).toMatch(/^vendedor-1\/prop-ajena\//)
   })
 
@@ -295,7 +295,7 @@ describe('subirImagen', () => {
     )
 
     expect(r).toEqual({})
-    expect(removeMock).not.toHaveBeenCalled()
+    expect(borrarMock).not.toHaveBeenCalled()
     expect(revalidatePath).toHaveBeenCalledWith('/panel/propiedades/prop-1')
   })
 })
@@ -303,7 +303,7 @@ describe('subirImagen', () => {
 describe('eliminarImagen', () => {
   beforeEach(() => {
     resultadoBorradoMock.mockReset().mockResolvedValue({ data: [{ ruta_storage: 'vendedor-1/prop-1/a.webp' }], error: null })
-    removeMock.mockReset().mockResolvedValue({ data: [{ name: 'vendedor-1/prop-1/a.webp' }] })
+    borrarMock.mockReset().mockResolvedValue(['vendedor-1/prop-1/a.webp'])
     crearClienteServidor.mockReset().mockResolvedValue(clienteFalso())
     revalidatePath.mockReset()
   })
@@ -314,7 +314,7 @@ describe('eliminarImagen', () => {
     const r = await eliminarImagen('img-ajena', 'prop-1')
 
     expect(r.error).toBeTruthy()
-    expect(removeMock).not.toHaveBeenCalled()
+    expect(borrarMock).not.toHaveBeenCalled()
   })
 
   it('si el DELETE de la base falla, responde el mensaje generico y no toca Storage', async () => {
@@ -323,18 +323,17 @@ describe('eliminarImagen', () => {
     const r = await eliminarImagen('img-1', 'prop-1')
 
     expect(r.error).toBeTruthy()
-    expect(removeMock).not.toHaveBeenCalled()
+    expect(borrarMock).not.toHaveBeenCalled()
   })
 
-  // La que mas importa a nivel de contrato con Storage: se borra el archivo
-  // REAL (se llama a remove con la ruta que devolvio el DELETE), no solo la
-  // fila. La comprobacion de que el archivo desaparece DE VERDAD del bucket
-  // vive en tests/rls/acciones-imagenes.test.ts, contra Storage real.
-  it('borra la fila, borra el archivo correspondiente en Storage y revalida la ruta', async () => {
+  // La que mas importa a nivel de contrato con el almacen: se borra el archivo
+  // REAL (se llama a borrar con la ruta que devolvio el DELETE), no solo la
+  // fila. Que el objeto desaparece de R2 de verdad no se prueba aqui.
+  it('borra la fila, pide el borrado del archivo en el almacen y revalida la ruta', async () => {
     const r = await eliminarImagen('img-1', 'prop-1')
 
     expect(r).toEqual({})
-    expect(removeMock).toHaveBeenCalledWith(BUCKET_PROPIEDADES, ['vendedor-1/prop-1/a.webp'])
+    expect(borrarMock).toHaveBeenCalledWith(['vendedor-1/prop-1/a.webp'])
     expect(revalidatePath).toHaveBeenCalledWith('/panel/propiedades/prop-1')
   })
 })

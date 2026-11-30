@@ -171,9 +171,9 @@ seguidas, espera o vacía las filas `accion = 'registro'` de `intentos_accion`.
   `RESEND_FROM`, las mismas de las alertas de búsquedas. Márcalas también para **Preview** si
   quieres probarlo en la vista previa. Sin ellas la visita se agenda igual y solo queda un aviso
   en el log (`[citas] Sin RESEND_API_KEY/RESEND_FROM`).
-- **Botón "Agendar visita" de la ficha**: abre el chat con el asistente. El asistente necesita
-  `OPENAI_API_KEY` o `GEMINI_API_KEY`; sin ninguna responde con un mensaje fijo y no puede
-  agendar.
+- **Botón "Agendar visita" de la ficha**: abre el chat con el asistente. El asistente usa el modelo
+  local de Ollama (ver docs/RAG.md); si Ollama no responde, contesta con un mensaje fijo y no
+  puede agendar.
 - El asistente solo ofrece las horas que el vendedor marca en **Panel → Disponibilidad**. El panel
   del vendedor le avisa si todavía no las ha configurado.
 

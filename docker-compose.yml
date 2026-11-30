@@ -1,0 +1,315 @@
+# Infraestructura 100% local del portal (proyecto Uninorte).
+#
+# Fase 0: base de datos y autenticación.
+#   db        Postgres 17 (imagen de Supabase: trae los esquemas auth y storage y las
+#             funciones auth.uid()/auth.jwt() de las que dependen las políticas RLS)
+#   auth      GoTrue: registro, inicio de sesión, MFA TOTP y el hook de claims de rol
+#   rest      PostgREST: la API que consume @supabase/supabase-js
+#   gateway   nginx: une /auth/v1 y /rest/v1 bajo un solo puerto, como espera el SDK
+#   correo    Mailpit: atrapa los correos de confirmación y recuperación
+#   migrador  aplica supabase/migrations en orden y termina
+#
+# Fase 2: mensajería.
+#   rabbitmq  broker AMQP de las tareas en segundo plano (npm run workers las consume)
+#
+# Fase 3: IA local.
+#   ollama    modelos de lenguaje y de embeddings (npm run ia:modelos los descarga)
+#
+# Perfil "completo" (al final del archivo): la app, los workers, el programador,
+# el servidor WebSocket y la carga inicial del RAG, en contenedores.
+#
+# Uso: npm run portal:arriba   todo, con un solo comando
+#      npm run infra:arriba    solo la infraestructura (la app con npm run dev)
+
+name: portal-uninorte
+
+services:
+  db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:56322:5432"
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_EXP: ${JWT_EXPIRY}
+    volumes:
+      - ./infra/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+      - ./infra/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - datos-db:/var/lib/postgresql/data
+      - config-db:/etc/postgresql-custom
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  auth:
+    image: supabase/gotrue:v2.197.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${API_EXTERNAL_URL}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${SITE_URL}
+      GOTRUE_URI_ALLOW_LIST: ${SITE_URL}/confirmar,${SITE_URL}/confirmar/recuperacion
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_ISSUER: ${API_EXTERNAL_URL}/auth/v1
+      # Mismo comportamiento que supabase/config.toml
+      GOTRUE_PASSWORD_MIN_LENGTH: 12
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: 10
+      GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
+      GOTRUE_MAILER_OTP_EXP: 3600
+      GOTRUE_MAILER_OTP_LENGTH: 6
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 30
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
+      GOTRUE_MFA_TOTP_ENROLL_ENABLED: "true"
+      GOTRUE_MFA_TOTP_VERIFY_ENABLED: "true"
+      GOTRUE_MFA_MAX_ENROLLED_FACTORS: 10
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: "true"
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: pg-functions://postgres/public/custom_access_token_hook
+      GOTRUE_SMTP_HOST: correo
+      GOTRUE_SMTP_PORT: 1025
+      GOTRUE_SMTP_USER: ""
+      GOTRUE_SMTP_PASS: ""
+      GOTRUE_SMTP_ADMIN_EMAIL: no-responder@portal.local
+      GOTRUE_SMTP_SENDER_NAME: Portal Inmobiliario
+      # Los mismos asuntos que supabase/config.toml; sin ellos GoTrue los manda en inglés.
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirma tu cuenta en el portal
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Crea una contraseña nueva en el portal
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://gateway/plantillas/confirmacion.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://gateway/plantillas/recuperacion.html
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: 1000
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
+      PGRST_ADMIN_SERVER_PORT: 3001
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - auth
+      - rest
+    ports:
+      - "127.0.0.1:56321:80"
+    volumes:
+      - ./infra/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./supabase/templates:/usr/share/nginx/plantillas:ro
+
+  rabbitmq:
+    image: rabbitmq:4.2.1-management-alpine
+    restart: unless-stopped
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:56372:5672"
+      - "127.0.0.1:56373:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: portal
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - datos-rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  ollama:
+    image: ollama/ollama:0.40.13
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:56334:11434"
+    environment:
+      # El modelo de chat y el de embeddings caben juntos en la GPU de 8 GB: se
+      # mantienen cargados para no pagar la carga en cada mensaje.
+      OLLAMA_MAX_LOADED_MODELS: 2
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - datos-ollama:/root/.ollama
+    # Sin GPU NVIDIA, borra este bloque: Ollama corre en CPU (más lento).
+    gpus: all
+
+  correo:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:56324:8025"
+      # SMTP para los correos que mandan los workers (citas y alertas de búsquedas).
+      - "127.0.0.1:56325:1025"
+
+  migrador:
+    image: supabase/postgres:17.6.1.136
+    depends_on:
+      auth:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      SEMBRAR: ${SEMBRAR:-true}
+    volumes:
+      - ./supabase:/supabase:ro
+      - ./infra/migrador/aplicar.sh:/aplicar.sh:ro
+      - ./infra/db/storage-compat.sql:/infra/storage-compat.sql:ro
+    entrypoint: ["bash", "/aplicar.sh"]
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Perfil "completo": la aplicación y sus procesos, en contenedores.
+  # npm run portal:arriba los levanta junto con la infraestructura.
+  # Sin el perfil (npm run infra:arriba) solo sube la infraestructura y la app
+  # se corre en el host con npm run dev, como antes.
+  # ---------------------------------------------------------------------------
+
+  app:
+    profiles: ["completo"]
+    build: &construccion
+      context: .
+      secrets:
+        - entorno
+    image: portal-uninorte-app:local
+    init: true
+    restart: unless-stopped
+    env_file: &entorno-app
+      - .env.local
+    environment:
+      # La escribe el proxy "web" (infra/web/nginx.conf), que reemplaza la que
+      # mande el cliente. Sin ella el registro se rechaza en producción.
+      IP_CABECERA_CONFIABLE: x-ip-cliente
+    depends_on: &dependencias-app
+      migrador:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    # Sin puerto publicado: se entra por "web".
+
+  # Única entrada a la app desde el host: http://127.0.0.1:3000
+  web:
+    profiles: ["completo"]
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:3000:80"
+    volumes:
+      - ./infra/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  workers:
+    profiles: ["completo"]
+    image: portal-uninorte-app:local
+    init: true
+    restart: unless-stopped
+    env_file: *entorno-app
+    depends_on: *dependencias-app
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "scripts/workers.ts"]
+
+  # Reemplaza a los cron de Vercel: publica las tareas periódicas en RabbitMQ.
+  programador:
+    profiles: ["completo"]
+    image: portal-uninorte-app:local
+    init: true
+    restart: unless-stopped
+    env_file: *entorno-app
+    depends_on: *dependencias-app
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "scripts/programador.ts"]
+
+  tiempo-real:
+    profiles: ["completo"]
+    image: portal-uninorte-app:local
+    init: true
+    restart: unless-stopped
+    env_file: *entorno-app
+    environment:
+      TIEMPO_REAL_HOST: 0.0.0.0
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:56380:56380"
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "scripts/servidor-tiempo-real.ts"]
+
+  # Descarga los modelos de Ollama (solo la primera vez tarda: ~6 GB) y termina.
+  ia-modelos:
+    profiles: ["completo"]
+    image: ollama/ollama:0.40.13
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen2.5:7b && ollama pull bge-m3"]
+    restart: "no"
+
+  # Carga la base de conocimiento del RAG y encola la indexación de las
+  # propiedades publicadas (la hacen los workers). Repetirlo no duplica nada.
+  ia-indexar:
+    profiles: ["completo"]
+    image: portal-uninorte-app:local
+    init: true
+    env_file: *entorno-app
+    depends_on:
+      ia-modelos:
+        condition: service_completed_successfully
+      migrador:
+        condition: service_completed_successfully
+      workers:
+        condition: service_started
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "scripts/indexar-ia.ts"]
+    restart: "no"
+
+secrets:
+  entorno:
+    file: ./.env.local
+
+volumes:
+  datos-ollama:
+  datos-rabbitmq:
+  datos-db:
+  config-db:

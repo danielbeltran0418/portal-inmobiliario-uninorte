@@ -1,0 +1,4 @@
+# Archivos que se ejecutan dentro de contenedores Linux: siempre LF.
+*.sh text eol=lf
+infra/** text eol=lf
+docker-compose.yml text eol=lf

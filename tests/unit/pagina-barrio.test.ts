@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+vi.mock('@/lib/catalogo/semantica', () => ({ rankingSemantico: async () => null }))
 const respuesta = vi.fn()
 vi.mock('@/lib/supabase/cliente-publico', () => ({ crearClientePublico: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: respuesta }) }) }) }) }))
 const listado = vi.fn(async () => ({ propiedades: [] as unknown[], total: 0 }))
