@@ -178,7 +178,13 @@ test('recorrido completo: horario, reserva, visita en los dos paneles, mover y c
 
     const { data: eventos } = await admin.from('registro_auditoria')
       .select('accion').eq('entidad', 'cita').eq('entidad_id', cita!.id)
-    expect((eventos ?? []).map((e) => e.accion).sort()).toEqual(['cita_cancelada', 'cita_movida', 'cita_reservada'])
+    // Cancelar a menos de 8 horas de la visita cuenta como falta del comprador.
+    expect((eventos ?? []).map((e) => e.accion).sort())
+      .toEqual(['cita_cancelada', 'cita_movida', 'cita_reservada', 'falta_cita'])
+
+    const { data: faltas } = await admin.from('faltas_cita')
+      .select('perfil_id, motivo').eq('cita_id', cita!.id)
+    expect(faltas).toEqual([{ perfil_id: m.compradorId, motivo: 'cancelacion_tardia' }])
   } finally {
     await contextoVendedor.close()
     await contextoComprador.close()
