@@ -63,7 +63,9 @@ describe('herramientas del asistente en el despachador (base real)', () => {
 
     const r = await procesarLeadIndividual((await crearCompradorConLead(vendedor, 'nuevo')).leadId)
 
-    expect(r?.respuestaAgente).toBe('Listo, le envié tu solicitud al propietario.')
+    // Tras proponer, el texto lo escribe el código con la franja real (el
+    // modelo leía la hora UTC del inicio_iso): no se pide otra respuesta.
+    expect(r?.respuestaAgente).toMatch(/^Listo: tu solicitud de visita para el .+ ya le llegó al propietario\. Todavía no está confirmada/)
     const conv = await estadoDe(r!.conversacionId)
     expect(conv.estado_conversacion).toBe('cita_propuesta')
     expect(new Date(conv.franja_propuesta as string).getTime()).toBe(new Date(primera).getTime())
