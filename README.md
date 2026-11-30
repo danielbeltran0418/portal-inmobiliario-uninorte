@@ -1,5 +1,7 @@
 # Portal inmobiliario — SP0
 
+grupo: Daniel Beltrán, Sebastián Salgado, Juan Diego Alvarez 
+
 Base del portal: autenticacion con roles (`comprador`, `vendedor`, `super_admin`),
 esquema de base de datos con RLS, limite de intentos de login y cabeceras de
 seguridad con CSP por nonce.
