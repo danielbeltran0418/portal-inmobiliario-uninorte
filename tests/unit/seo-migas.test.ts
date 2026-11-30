@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { datosFicha, datosMigas } from '@/lib/catalogo/seo'
 
-vi.mock('next/font/google', () => ({
-  Fraunces: () => ({ variable: 'fuente-titulo' }),
-  Karla: () => ({ variable: 'fuente-texto' }),
+vi.mock('next/font/local', () => ({
+  default: () => ({ variable: 'fuente' }),
 }))
 
 afterEach(() => {

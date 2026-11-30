@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 
-vi.mock('next/font/google', () => ({
-  Fraunces: () => ({ variable: 'fuente-titulo' }),
-  Karla: () => ({ variable: 'fuente-texto' }),
+vi.mock('next/font/local', () => ({
+  default: () => ({ variable: 'fuente' }),
 }))
 
 const css = readFileSync('src/app/globals.css', 'utf8')

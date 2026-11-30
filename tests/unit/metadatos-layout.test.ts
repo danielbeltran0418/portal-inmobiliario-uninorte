@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 
-// next/font/google solo resuelve dentro del compilador de Next. Mismo mock que
+// next/font/local solo resuelve dentro del compilador de Next. Mismo mock que
 // en render-dinamico.test.ts: aqui no se prueba la tipografia.
-vi.mock('next/font/google', () => ({
-  Fraunces: () => ({ variable: 'fuente-titulo' }),
-  Karla: () => ({ variable: 'fuente-texto' }),
+vi.mock('next/font/local', () => ({
+  default: () => ({ variable: 'fuente' }),
 }))
 
 /**
