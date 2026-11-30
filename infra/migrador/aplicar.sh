@@ -41,6 +41,12 @@ echo "Migraciones nuevas aplicadas: $aplicadas"
 # El seed solo corre sobre una base recién creada y si SEMBRAR=true: borra y
 # recrea las cuentas de prueba, así que reaplicarlo destruiría datos de desarrollo.
 if [ "$previas" = "0" ] && [ "${SEMBRAR}" = "true" ] && [ -f /supabase/seed.sql ]; then
+  # seed_env.sql marca app.entorno = 'local' para que la guarda de seed.sql deje
+  # pasar. Debe correr antes, igual que en `supabase db reset` (config.toml).
+  if [ -f /supabase/seed_env.sql ]; then
+    echo "Aplicando seed_env.sql"
+    psql -v ON_ERROR_STOP=1 -q -f /supabase/seed_env.sql
+  fi
   echo "Aplicando seed.sql"
   psql -v ON_ERROR_STOP=1 -q -f /supabase/seed.sql
 fi
