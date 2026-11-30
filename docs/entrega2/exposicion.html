@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Exposición · Entrega 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --marca: #0B6B5F; --marca-suave: #E6F1EF; --crema: #FBF8F3; --ocre: #A8630F; --ocre-suave: #FBF1E4;
+    --tinta: #1F2A28; --suave: #5B6764; --tenue: #8A938F; --linea: #E4DDD0; --blanco: #FFFFFF;
+  }
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #d9d4ca; }
+  body { font-family: 'Karla', sans-serif; color: var(--tinta); font-size: 21px; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pagina { width: 1280px; height: 720px; background: var(--crema); position: relative; overflow: hidden; padding: 54px 72px 70px; display: flex; flex-direction: column; break-after: page; margin: 0 auto 20px; }
+  @media print { .pagina { margin: 0; } html, body { background: var(--crema); } }
+  .sec { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--ocre); font-weight: 700; margin: 0 0 8px; }
+  h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 44px; line-height: 1.1; margin: 0 0 18px; }
+  h3 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 24px; margin: 0 0 8px; color: var(--marca); }
+  p { margin: 0 0 12px; }
+  .lead { font-size: 23px; color: var(--suave); }
+  code { font-family: 'JetBrains Mono', monospace; font-size: .82em; background: #EFE9DE; padding: 1px 6px; border-radius: 4px; }
+  .pie { position: absolute; left: 72px; right: 72px; bottom: 24px; display: flex; justify-content: space-between; font-size: 13px; color: var(--tenue); border-top: 1px solid var(--linea); padding-top: 8px; }
+  .rejilla { display: grid; gap: 18px; }
+  .c2 { grid-template-columns: 1fr 1fr; } .c3 { grid-template-columns: repeat(3, 1fr); } .c4 { grid-template-columns: repeat(4, 1fr); }
+  .tarjeta { background: var(--blanco); border: 1px solid var(--linea); border-radius: 12px; padding: 18px 22px; }
+  .tarjeta p { font-size: 18px; color: var(--suave); margin: 0; }
+  .tarjeta.acento { border-top: 5px solid var(--marca); }
+  ul { margin: 0; padding-left: 24px; } li { margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; background: var(--blanco); border-radius: 10px; overflow: hidden; }
+  th { background: var(--marca); color: #fff; text-align: left; padding: 9px 14px; font-weight: 600; }
+  td { padding: 8px 14px; border-top: 1px solid var(--linea); vertical-align: top; }
+  td:first-child { font-weight: 700; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 20px; margin-right: 6px; }
+  .cambia { background: var(--ocre-suave); color: var(--ocre); } .nuevo { background: var(--marca-suave); color: var(--marca); }
+  .cifra b { display: block; font-family: 'Fraunces', serif; font-size: 58px; color: var(--marca); line-height: 1; }
+  .cifra span { font-size: 18px; color: var(--suave); }
+  .diagrama { flex: 1; min-height: 0; background: var(--blanco); border: 1px solid var(--linea); border-radius: 12px; padding: 12px; display: flex; align-items: center; justify-content: center; }
+  .diagrama svg { max-width: 100%; max-height: 100%; height: auto; }
+  .nota { background: var(--ocre-suave); border-left: 5px solid var(--ocre); padding: 12px 18px; border-radius: 6px; font-size: 18px; margin-top: auto; }
+  .portada { background: var(--marca); color: #fff; justify-content: center; }
+  .portada h1 { color: #fff; font-size: 66px; }
+  .portada .sec { color: #F3C98B; }
+  .portada .lead { color: #CFE4E0; }
+  .portada .pie { color: #9CC7BF; border-color: rgba(255,255,255,.2); }
+  .paso { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
+  .paso b.n { flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--marca); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .paso div { font-size: 19px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+<!-- 1 · PORTADA -->
+<section class="pagina portada">
+  <p class="sec">Diseño de Software I · Proyecto final · Entrega 2</p>
+  <h1>Portal Inmobiliario<br>— Barranquilla</h1>
+  <p class="lead" style="max-width:900px">Del portal en la nube a una arquitectura local: Cloudflare R2, IA con RAG sobre un modelo local, RabbitMQ con workers y WebSockets.</p>
+  <div class="pie"><span>Exposición de cambios</span><span>1</span></div>
+</section>
+
+<!-- 2 · QUÉ CAMBIA -->
+<section class="pagina">
+  <p class="sec">Contexto</p>
+  <h1>Qué cambia respecto a la Entrega 1</h1>
+  <table>
+    <tr><th style="width:24%">Pieza</th><th style="width:28%">Entrega 1</th><th>Entrega 2</th></tr>
+    <tr><td>Base de datos y auth</td><td>Supabase en la nube</td><td><span class="tag cambia">cambia</span>Supabase autoalojado en docker-compose</td></tr>
+    <tr><td>Fotos</td><td>Supabase Storage</td><td><span class="tag cambia">cambia</span>Cloudflare R2 con el SDK de S3, bucket privado</td></tr>
+    <tr><td>Asistente de IA</td><td>OpenAI / Gemini</td><td><span class="tag cambia">cambia</span>Ollama en la GPU: qwen2.5:7b + bge-m3, con RAG</td></tr>
+    <tr><td>Base vectorial</td><td>—</td><td><span class="tag nuevo">nuevo</span>pgvector con índices HNSW</td></tr>
+    <tr><td>Segundo plano</td><td><code>after()</code> y cron de Vercel</td><td><span class="tag cambia">cambia</span>RabbitMQ con workers, reintentos y cola de muertos</td></tr>
+    <tr><td>Tiempo real</td><td>—</td><td><span class="tag nuevo">nuevo</span>Servidor WebSocket con keep-alive</td></tr>
+    <tr><td>Correo y despliegue</td><td>Resend · Vercel</td><td><span class="tag cambia">cambia</span>Mailpit · <code>npm run portal:arriba</code></td></tr>
+  </table>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>2</span></div>
+</section>
+
+<!-- 3 · REQUISITOS -->
+<section class="pagina">
+  <p class="sec">Alcance</p>
+  <h1>Los seis requisitos, cumplidos</h1>
+  <div class="rejilla c3">
+    <div class="tarjeta acento"><h3>Cloudflare R2</h3><p>SDK de S3; subir, firmar y borrar solo en el servidor. Fotos por <code>/imagen/[id]</code> con URL firmada de 600 s.</p></div>
+    <div class="tarjeta acento"><h3>RAG local</h3><p>Ollama en la GPU y pgvector. El asistente responde con las políticas y propiedades reales del portal.</p></div>
+    <div class="tarjeta acento"><h3>BD 100 % local</h3><p>Postgres 17, GoTrue y PostgREST en docker-compose; un migrador aplica 73 migraciones y el seed.</p></div>
+    <div class="tarjeta acento"><h3>RabbitMQ + workers</h3><p>5 tareas con contratos zod, 4 intentos, cola de muertos e idempotencia.</p></div>
+    <div class="tarjeta acento"><h3>WebSockets</h3><p>Ticket JWT de 60 s, Origin verificado, ping cada 30 s y reconexión con espera creciente.</p></div>
+    <div class="tarjeta acento"><h3>Mermaid</h3><p>Arquitectura, componentes, ER, secuencias, colas y despliegue, en el repo y en el informe.</p></div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>3</span></div>
+</section>
+
+<!-- 4 · ARQUITECTURA -->
+<section class="pagina">
+  <p class="sec">Arquitectura</p>
+  <h1 style="margin-bottom:12px">Componentes y relaciones</h1>
+  <div class="diagrama" data-diagrama="arquitectura"></div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>4</span></div>
+</section>
+
+<!-- 5 · R2 -->
+<section class="pagina">
+  <p class="sec">Requisito 1</p>
+  <h1>Fotos en Cloudflare R2</h1>
+  <div class="rejilla c2" style="flex:1">
+    <div>
+      <div class="paso"><b class="n">1</b><div>El vendedor sube la foto; el servidor comprueba que la propiedad es suya (<code>vendedor_id</code>).</div></div>
+      <div class="paso"><b class="n">2</b><div><code>sharp</code> la convierte a WebP y quita EXIF y GPS.</div></div>
+      <div class="paso"><b class="n">3</b><div><code>PutObject</code> a R2 con credenciales que solo tiene el servidor; si la fila no entra, se borra el objeto.</div></div>
+      <div class="paso"><b class="n">4</b><div>Al verla, <code>/imagen/[id]</code> revisa que esté publicada y redirige a una URL firmada de 600 s.</div></div>
+    </div>
+    <div class="tarjeta" style="align-self:start">
+      <h3>Por qué así</h3>
+      <ul style="font-size:19px;color:var(--suave)">
+        <li>El bucket nunca es público.</li>
+        <li>Solo se firman rutas sacadas de filas leídas con RLS.</li>
+        <li>Interfaz <code>AlmacenObjetos</code>: se puede cambiar de proveedor sin tocar las pantallas.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>5</span></div>
+</section>
+
+<!-- 6 · IA CON RAG -->
+<section class="pagina">
+  <p class="sec">Requisito 2</p>
+  <h1>Asistente con RAG sobre un modelo local</h1>
+  <div class="rejilla c2" style="flex:1">
+    <div>
+      <h3>Cómo responde</h3>
+      <div class="paso"><b class="n">1</b><div><code>bge-m3</code> convierte el mensaje en un vector de 1024 dimensiones.</div></div>
+      <div class="paso"><b class="n">2</b><div>pgvector trae políticas y propiedades parecidas (solo publicadas).</div></div>
+      <div class="paso"><b class="n">3</b><div><code>qwen2.5:7b</code> contesta con salida estructurada: acción + mensaje.</div></div>
+      <div class="paso"><b class="n">4</b><div>El código ejecuta la acción (consultar horarios, proponer cita) y guarda la respuesta.</div></div>
+    </div>
+    <div>
+      <h3>Lo que aprendimos con el modelo real</h3>
+      <ul style="font-size:19px">
+        <li>Las llamadas a herramientas llegaban rotas → <b>esquema JSON</b> y rondas acotadas.</li>
+        <li>Un 7B lee mal fechas → <b>día, hora y franja</b> salen del mensaje por código.</li>
+        <li>Inventaba enlaces → <b>salvaguarda</b> de enlaces y precios.</li>
+      </ul>
+      <div class="nota" style="margin-top:16px">Respuesta típica entre 10 y 31 s en la GPU local.</div>
+    </div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>6</span></div>
+</section>
+
+<!-- 7 · BD LOCAL -->
+<section class="pagina">
+  <p class="sec">Requisito 3</p>
+  <h1>Todo corre en local con un comando</h1>
+  <div class="diagrama" data-diagrama="despliegue"></div>
+  <p style="margin:12px 0 0;font-size:18px;color:var(--suave)"><code>npm run portal:arriba</code> levanta todos los contenedores; los puertos escuchan solo en <code>127.0.0.1</code>.</p>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>7</span></div>
+</section>
+
+<!-- 8 · COLAS -->
+<section class="pagina">
+  <p class="sec">Requisito 4</p>
+  <h1>RabbitMQ: nada lento en la petición</h1>
+  <div class="diagrama" data-diagrama="colas" style="flex:none;height:300px"></div>
+  <div class="rejilla c3" style="margin-top:18px">
+    <div class="tarjeta"><h3>Reintentos</h3><p>5 s, 30 s y 2 min; al cuarto fallo, a <code>portal.muertos</code> con el motivo.</p></div>
+    <div class="tarjeta"><h3>Idempotencia</h3><p><code>tareas_procesadas</code> evita repetir una tarea entregada dos veces.</p></div>
+    <div class="tarjeta"><h3>Programador</h3><p>Reemplaza el cron de Vercel y publica las tareas diarias.</p></div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>8</span></div>
+</section>
+
+<!-- 9 · WEBSOCKET -->
+<section class="pagina">
+  <p class="sec">Requisito 5</p>
+  <h1>WebSockets: el chat se actualiza solo</h1>
+  <div class="rejilla c2" style="flex:1">
+    <div>
+      <div class="paso"><b class="n">1</b><div>El navegador pide un ticket JWT de 60 s a <code>/api/tiempo-real/ticket</code>.</div></div>
+      <div class="paso"><b class="n">2</b><div>Abre el WebSocket con subprotocolo <code>portal.v1</code>; el servidor valida ticket y Origin.</div></div>
+      <div class="paso"><b class="n">3</b><div>El worker publica <code>conversacion.actualizada</code> en RabbitMQ y el servidor lo reenvía.</div></div>
+      <div class="paso"><b class="n">4</b><div>El navegador vuelve a leer con su sesión: RLS decide qué ve.</div></div>
+    </div>
+    <div class="tarjeta" style="align-self:start">
+      <h3>Keep-alive</h3>
+      <ul style="font-size:19px;color:var(--suave)">
+        <li>Ping de protocolo cada 30 s; se cierra la conexión que no responde.</li>
+        <li>Latido para el navegador y reconexión con espera creciente.</li>
+        <li>Cierre forzado a la hora para renovar el ticket.</li>
+        <li>El evento solo lleva ids: no viajan datos personales.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>9</span></div>
+</section>
+
+<!-- 10 · PRUEBAS -->
+<section class="pagina">
+  <p class="sec">Verificación</p>
+  <h1>Pruebas e integración continua</h1>
+  <div class="rejilla c4" style="margin:10px 0 30px">
+    <div class="cifra"><b>1.272</b><span>pruebas unitarias</span></div>
+    <div class="cifra"><b>340</b><span>pruebas de RLS contra Postgres real</span></div>
+    <div class="cifra"><b>5</b><span>pruebas de colas contra RabbitMQ real</span></div>
+    <div class="cifra"><b>32</b><span>pruebas E2E en navegador</span></div>
+  </div>
+  <div class="rejilla c2">
+    <div class="tarjeta"><h3>CI en GitHub Actions</h3><p>gitleaks, lint, tipos, unitarias, RLS, colas, E2E con un Ollama falso, build y render dinámico.</p></div>
+    <div class="tarjeta"><h3>Ciclos de falsificación</h3><p>Cada control de seguridad nuevo se rompió a propósito para ver fallar su prueba, y luego se restauró.</p></div>
+  </div>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>10</span></div>
+</section>
+
+<!-- 11 · PROBLEMAS -->
+<section class="pagina">
+  <p class="sec">Lo que encontramos</p>
+  <h1>Problemas y decisiones</h1>
+  <table>
+    <tr><th style="width:36%">Problema</th><th>Decisión</th></tr>
+    <tr><td>El asistente decía «Invocando la función…» y no agendaba</td><td>Salida estructurada con esquema JSON; el código ejecuta las acciones</td></tr>
+    <tr><td>Negaba franjas libres y propuso una cita en 2022</td><td>Día, hora y parte del día se extraen del mensaje; el código reserva la franja real</td></tr>
+    <tr><td>Inventó apartamentos con enlaces falsos</td><td>Búsqueda por la propiedad y salvaguarda de enlaces y precios</td></tr>
+    <tr><td>La conversación se cortaba al cuarto mensaje</td><td>Tope de tokens a 80.000 con una migración nueva</td></tr>
+    <tr><td>El vendedor no veía sus visitas pendientes</td><td>Menú del panel con contador y aviso al comprador</td></tr>
+    <tr><td>El registro fallaba con la app en contenedor</td><td>Proxy nginx que fija la IP real del cliente</td></tr>
+  </table>
+  <div class="pie"><span>Portal Inmobiliario · Entrega 2</span><span>11</span></div>
+</section>
+
+<!-- 12 · CIERRE -->
+<section class="pagina portada">
+  <p class="sec">Cierre</p>
+  <h1>Seis requisitos cumplidos<br>y verificados</h1>
+  <p class="lead" style="max-width:960px">Las reglas de negocio de la Entrega 1 siguen intactas. Los PR #1 a #5 están fusionados en <code style="background:rgba(255,255,255,.15);color:#fff">main</code>.</p>
+  <p class="lead">Para probarlo: <code style="background:rgba(255,255,255,.15);color:#fff">npm run portal:arriba</code> y abrir <code style="background:rgba(255,255,255,.15);color:#fff">http://localhost:3000</code></p>
+  <div class="pie"><span>¿Preguntas?</span><span>12</span></div>
+</section>
+
+<script type="text/plain" id="src-arquitectura">
+%%{init: {"flowchart": {"rankSpacing": 40, "nodeSpacing": 26}}}%%
+flowchart LR
+    nav["Navegador"]
+    subgraph app["Next.js 16"]
+        proxy["proxy.ts<br/>CSP · sesión"]
+        rsc["Páginas RSC y<br/>server actions"]
+        rutas["/imagen/[id] ·<br/>ticket WS"]
+    end
+    subgraph supa["Supabase autoalojado"]
+        gw["gateway nginx"]
+        gotrue["GoTrue"]
+        rest["PostgREST"]
+        pg[("Postgres 17<br/>RLS · pgvector")]
+    end
+    mq{{"RabbitMQ"}}
+    workers["Workers"]
+    prog["Programador"]
+    ws["Servidor WebSocket"]
+    ollama["Ollama · GPU"]
+    correo["Mailpit"]
+    r2[("Cloudflare R2")]
+    nav -- HTTPS --> proxy --> rsc
+    proxy --> rutas
+    rsc --> gw
+    rutas --> gw
+    gw --> gotrue & rest
+    gotrue --> pg
+    rest --> pg
+    gotrue --> correo
+    rsc -. "tareas" .-> mq
+    prog -.-> mq
+    mq -.-> workers
+    workers --> gw
+    workers --> ollama
+    workers --> correo
+    mq -. "eventos" .-> ws
+    ws <-- "ping/pong" --> nav
+    rsc -- "S3" --> r2
+    rutas -- "firma" --> r2
+</script>
+<script type="text/plain" id="src-colas">
+flowchart LR
+    pub["Publicador"] --> ex["portal.tareas"]
+    ex --> q["portal.&lt;tarea&gt;"]
+    q --> w{"Worker"}
+    w -- "ok" --> ack["ack + tareas_procesadas"]
+    w -- "falla, intento &lt; 4" --> rx["portal.reintentos<br/>5 s / 30 s / 2 min"]
+    rx -- "al vencer" --> ex
+    w -- "4 intentos" --> dlx["portal.muertos"]
+</script>
+<script type="text/plain" id="src-despliegue">
+%%{init: {"flowchart": {"rankSpacing": 50, "nodeSpacing": 18}}}%%
+flowchart LR
+    subgraph docker["Docker Desktop (WSL2)"]
+        web["web · nginx :3000"]
+        next["app · next start"]
+        wk["workers"]
+        pg2["programador"]
+        wsp["tiempo-real :56380"]
+        gw["gateway :56321"]
+        mq["RabbitMQ :56372"]
+        ol["Ollama :56334"]
+        auth["GoTrue"]
+        rest["PostgREST"]
+        mp["Mailpit :56324"]
+        db[("Postgres + pgvector<br/>:56322")]
+    end
+    gpu[["GPU RTX 5050"]]
+    nube[("Cloudflare R2")]
+    web --> next
+    next --> gw & mq & ol
+    wk --> gw & mq & ol
+    pg2 --> mq
+    wsp --> mq
+    gw --> auth & rest
+    auth & rest --> db
+    auth --> mp
+    ol --- gpu
+    next -- HTTPS --> nube
+</script>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: false, theme: 'base', securityLevel: 'strict', fontFamily: 'Karla, sans-serif',
+    themeVariables: { fontFamily: 'Karla, sans-serif', fontSize: '16px', primaryColor: '#E6F1EF', primaryBorderColor: '#0B6B5F', primaryTextColor: '#1F2A28', secondaryColor: '#FBF1E4', tertiaryColor: '#FBF8F3', lineColor: '#5B6764', clusterBkg: '#FBF8F3', clusterBorder: '#C9BFAE', edgeLabelBackground: '#FFFFFF' },
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+  });
+  (async () => {
+    window.__errores = [];
+    await document.fonts.ready;
+    for (const div of document.querySelectorAll('[data-diagrama]')) {
+      const id = div.dataset.diagrama;
+      try {
+        const { svg } = await mermaid.render('svg-' + id, document.getElementById('src-' + id).textContent);
+        div.innerHTML = svg;
+      } catch (e) { window.__errores.push(id + ': ' + e.message); }
+    }
+    window.__listo = true;
+  })();
+</script>
+</body>
+</html>
