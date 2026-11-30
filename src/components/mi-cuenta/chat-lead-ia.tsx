@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react'
 import { SendHorizontal, Sparkles } from 'lucide-react'
 import { enviarMensajeComprador } from '@/app/(comprador)/mi-cuenta/solicitudes/acciones-ia'
+import { MENSAJE_PROPIEDAD_NO_DISPONIBLE } from '@/lib/ia/consultas'
 
 export interface MensajeChat {
   id: string
@@ -26,6 +27,11 @@ interface Props {
   franjaPropuesta?: string | null
   /** Abre el chat ya desplegado (la pagina dedicada del chat). */
   abiertoInicial?: boolean
+  /**
+   * false si la propiedad ya no está publicada (vendida, pausada...): se ve
+   * el historial, pero no se puede escribir. El servidor lo exige igual.
+   */
+  propiedadDisponible?: boolean
 }
 
 export function ChatLeadIA({
@@ -33,6 +39,7 @@ export function ChatLeadIA({
   mensajesIniciales,
   franjaPropuesta,
   abiertoInicial = false,
+  propiedadDisponible = true,
 }: Props) {
   const [mensajes, setMensajes] = useState<MensajeChat[]>(mensajesIniciales)
   // Cuando la pagina se vuelve a renderizar en el servidor (router.refresh tras
@@ -68,7 +75,7 @@ export function ChatLeadIA({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!texto.trim() || esperandoRespuesta || limiteAlcanzado) return
+    if (!texto.trim() || esperandoRespuesta || limiteAlcanzado || !propiedadDisponible) return
 
     const mensajeUsuario = texto.trim()
     setTexto('')
@@ -183,7 +190,11 @@ export function ChatLeadIA({
             </div>
           )}
 
-          {limiteAlcanzado ? (
+          {!propiedadDisponible ? (
+            <p className="border-t border-linea px-5 py-3 text-xs text-tinta-suave" data-testid="chat-propiedad-no-disponible">
+              {MENSAJE_PROPIEDAD_NO_DISPONIBLE}
+            </p>
+          ) : limiteAlcanzado ? (
             <p className="border-t border-linea px-5 py-3 text-xs text-tinta-suave" data-testid="limite-turnos-alcanzado">
               Has alcanzado el límite de 10 mensajes para esta consulta. Tu vendedor se pondrá en contacto pronto.
             </p>

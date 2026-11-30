@@ -1,7 +1,10 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { rolDesdeToken } from '@/lib/auth/roles'
 import { crearClienteServidor } from '@/lib/supabase/cliente-servidor'
+import { MENSAJE_PROPIEDAD_NO_DISPONIBLE } from '@/lib/ia/consultas'
 
 export interface ResultadoMensajeComprador {
   ok: boolean
@@ -63,6 +66,25 @@ export async function enviarMensajeComprador(
 
   if (errConv || !conv) {
     return { ok: false, error: 'Conversación no encontrada' }
+  }
+
+  // 1b. Solo se conversa sobre una propiedad publicada. Vendida, pausada o
+  // retirada, el asistente ya no atiende: seguía ofreciendo visitas a una
+  // casa vendida. Con la sesión del comprador RLS solo deja leer las
+  // publicadas, así que "no la veo" ya es "no está disponible". Va antes de
+  // registrar el mensaje: no se guarda ni cuenta para los límites.
+  const { data: propiedad, error: errPropiedad } = await supabase
+    .from('propiedades')
+    .select('id')
+    .eq('id', conv.propiedad_id)
+    .eq('estado', 'publicada')
+    .maybeSingle()
+  if (errPropiedad) {
+    console.error('[IA] Error al comprobar el estado de la propiedad del chat:', errPropiedad.code)
+    return { ok: false, error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en un momento.' }
+  }
+  if (!propiedad) {
+    return { ok: false, error: MENSAJE_PROPIEDAD_NO_DISPONIBLE, codigo: 'PROPIEDAD_NO_DISPONIBLE' }
   }
 
   // 2. Comprobar limites de abuso (§10) e insertar el mensaje del comprador.
@@ -153,22 +175,26 @@ export async function enviarMensajeComprador(
     // Obtener historial
     const { data: historial } = await admin
       .from('mensajes_ia')
-      .select('emisor, contenido, creado_en')
+      .select('emisor, contenido, creado_en, tool_calls')
       .eq('conversacion_id', conversacionId)
       .order('creado_en', { ascending: true })
-
-    const mensajesInferencia = [
-      { rol: 'system' as const, contenido: systemPrompt },
-      ...(historial ?? []).map((h) => ({
-        rol: (h.emisor === 'agente_ia' ? 'assistant' : 'user') as 'assistant' | 'user',
-        contenido: h.contenido,
-      })),
-    ]
 
     // Con herramientas EJECUTADAS (disponibilidad, proponer cita, calificar).
     // El vendedor y la conversación salen de la fila verificada arriba, nunca
     // de los argumentos del modelo.
-    const { responderConHerramientas } = await import('@/lib/ia/conversar')
+    const { responderConHerramientas, herramientasDeFila } = await import('@/lib/ia/conversar')
+
+    // Las herramientas de cada turno del asistente van aparte (no al modelo):
+    // dicen qué franja ofreció y si ya propuso la visita.
+    const mensajesInferencia = [
+      { rol: 'system' as const, contenido: systemPrompt },
+      ...(historial ?? []).map((h) =>
+        h.emisor === 'agente_ia'
+          ? { rol: 'assistant' as const, contenido: h.contenido, herramientasPrevias: herramientasDeFila(h.tool_calls) }
+          : { rol: 'user' as const, contenido: h.contenido },
+      ),
+    ]
+
     const turno = await responderConHerramientas(mensajesInferencia, {
       conversacionId,
       vendedorId: conv.vendedor_id,
@@ -211,4 +237,34 @@ export async function enviarMensajeComprador(
 
   revalidatePath('/mi-cuenta')
   return { ok: true, respuesta: respuestaTexto }
+}
+
+/**
+ * El comprador retira la visita que pidió por el asistente y que el
+ * propietario todavía no confirma (también si la hora ya pasó: antes no había
+ * forma de quitarla de Mi cuenta).
+ */
+export async function retirarSolicitudVisita(
+  conversacionId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const id = z.string().uuid().safeParse(conversacionId)
+  if (!id.success) return { ok: false, error: 'Solicitud no válida' }
+
+  const supabase = await crearClienteServidor()
+  const { data } = await supabase.auth.getUser()
+  const usuario = data?.user
+  if (!usuario) return { ok: false, error: 'No autenticado' }
+  const { data: { session } } = await supabase.auth.getSession()
+  if (rolDesdeToken(session?.access_token ?? '') !== 'comprador') {
+    return { ok: false, error: 'No autorizado' }
+  }
+
+  const { descartarPropuesta } = await import('@/lib/ia/propuestas')
+  const retirada = await descartarPropuesta(id.data, 'comprador', usuario.id)
+  if (!retirada) {
+    return { ok: false, error: 'Esa solicitud ya no está pendiente.' }
+  }
+
+  revalidatePath('/mi-cuenta')
+  return { ok: true }
 }

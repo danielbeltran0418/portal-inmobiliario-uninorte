@@ -17,6 +17,12 @@ export interface MensajeHistorial {
   nombre?: string;
   tool_call_id?: string;
   tool_calls?: LlamadaHerramienta[];
+  /**
+   * Herramientas que el asistente ejecutó en ese turno (columna tool_calls de
+   * mensajes_ia). Solo las lee el código para saber qué franja ofreció o si
+   * ya propuso la visita; cliente.ts no las manda al modelo.
+   */
+  herramientasPrevias?: { nombre: string; resultado: unknown }[];
 }
 
 export interface TokensConsumidos {
