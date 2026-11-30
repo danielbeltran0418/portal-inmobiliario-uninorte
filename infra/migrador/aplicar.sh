@@ -42,13 +42,10 @@ echo "Migraciones nuevas aplicadas: $aplicadas"
 # recrea las cuentas de prueba, así que reaplicarlo destruiría datos de desarrollo.
 if [ "$previas" = "0" ] && [ "${SEMBRAR}" = "true" ] && [ -f /supabase/seed.sql ]; then
   # seed_env.sql marca app.entorno = 'local' para que la guarda de seed.sql deje
-  # pasar. Debe correr antes, igual que en `supabase db reset` (config.toml).
-  if [ -f /supabase/seed_env.sql ]; then
-    echo "Aplicando seed_env.sql"
-    psql -v ON_ERROR_STOP=1 -q -f /supabase/seed_env.sql
-  fi
-  echo "Aplicando seed.sql"
-  psql -v ON_ERROR_STOP=1 -q -f /supabase/seed.sql
+  # pasar. El marcador es de sesion: ambos archivos van en UNA sola llamada a
+  # psql, o la guarda de seed.sql no lo ve. Mismo orden que config.toml.
+  echo "Aplicando seed_env.sql y seed.sql"
+  psql -v ON_ERROR_STOP=1 -q -f /supabase/seed_env.sql -f /supabase/seed.sql
 fi
 
 # PostgREST cachea el esquema: avisarle que lo recargue.
