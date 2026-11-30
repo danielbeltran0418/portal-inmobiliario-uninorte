@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Entrega 2 · Portal Inmobiliario — Barranquilla</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --marca: #0B6B5F; --marca-suave: #E6F1EF; --crema: #FBF8F3; --ocre: #A8630F; --ocre-suave: #FBF1E4;
+    --tinta: #1F2A28; --suave: #5B6764; --tenue: #8A938F; --linea: #E4DDD0; --blanco: #FFFFFF;
+  }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #d9d4ca; }
+  body { font-family: 'Karla', sans-serif; color: var(--tinta); font-size: 10.4pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pagina { width: 210mm; height: 297mm; background: var(--crema); position: relative; overflow: hidden; padding: 17mm 17mm 20mm; display: flex; flex-direction: column; page-break-after: always; break-after: page; margin: 0 auto 8mm; }
+  @media print { .pagina { margin: 0; } html, body { background: var(--crema); } }
+  .enc { display: flex; justify-content: space-between; font-size: 7.4pt; letter-spacing: .09em; text-transform: uppercase; color: var(--tenue); border-bottom: 1px solid var(--linea); padding-bottom: 2.2mm; margin-bottom: 7mm; font-weight: 600; }
+  .pie { position: absolute; left: 17mm; right: 17mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 7.6pt; color: var(--tenue); border-top: 1px solid var(--linea); padding-top: 2.2mm; }
+  .sec { font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: var(--ocre); font-weight: 700; margin: 0 0 1.5mm; }
+  h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 22pt; line-height: 1.12; margin: 0 0 3mm; color: var(--tinta); }
+  h2 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 13.5pt; margin: 5mm 0 2mm; color: var(--marca); }
+  h3 { font-size: 10.5pt; margin: 4mm 0 1.5mm; font-weight: 700; }
+  p { margin: 0 0 2.4mm; }
+  .lead { font-size: 11pt; color: var(--suave); margin-bottom: 4mm; }
+  code, .mono { font-family: 'JetBrains Mono', monospace; font-size: 8.2pt; background: #EFEAE0; padding: .2mm 1mm; border-radius: 1mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.7pt; margin: 2mm 0 3mm; background: var(--blanco); border: 1px solid var(--linea); }
+  th { text-align: left; font-size: 7.3pt; letter-spacing: .08em; text-transform: uppercase; color: var(--blanco); background: var(--marca); padding: 2mm 2.2mm; font-weight: 700; }
+  td { padding: 1.9mm 2.2mm; border-top: 1px solid var(--linea); vertical-align: top; }
+  tr:nth-child(even) td { background: #FCFAF6; }
+  td.id { font-weight: 700; color: var(--marca); white-space: nowrap; }
+  .nuevo { display: inline-block; font-size: 6.6pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--blanco); background: var(--ocre); border-radius: 1mm; padding: .3mm 1.2mm; margin-right: 1mm; vertical-align: 1px; }
+  .cambia { display: inline-block; font-size: 6.6pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--marca); background: var(--marca-suave); border-radius: 1mm; padding: .3mm 1.2mm; margin-right: 1mm; vertical-align: 1px; }
+  .nota { background: var(--marca-suave); border-left: 1.2mm solid var(--marca); padding: 3mm 4mm; border-radius: 0 1.5mm 1.5mm 0; font-size: 9.3pt; margin: 3mm 0; }
+  .nota.ocre { background: var(--ocre-suave); border-left-color: var(--ocre); }
+  .nota b { color: var(--marca); }
+  .nota.ocre b { color: var(--ocre); }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .tarjeta { background: var(--blanco); border: 1px solid var(--linea); border-radius: 2mm; padding: 3.5mm 4mm; }
+  .tarjeta h3 { margin-top: 0; color: var(--marca); }
+  ul { margin: 0 0 2mm; padding-left: 4.5mm; } li { margin-bottom: 1mm; }
+  ol { margin: 0 0 2mm; padding-left: 5mm; } ol li { margin-bottom: 1.2mm; }
+  .diagrama { background: var(--blanco); border: 1px solid var(--linea); border-radius: 2mm; padding: 4mm; display: flex; justify-content: center; align-items: center; flex: 1; min-height: 0; }
+  .diagrama svg { max-width: 100% !important; height: auto; max-height: 100%; }
+  .leyenda { font-size: 8.3pt; color: var(--suave); margin-top: 2.5mm; }
+  .cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 3mm 0 4mm; }
+  .cifra { background: var(--blanco); border: 1px solid var(--linea); border-radius: 2mm; padding: 3mm; }
+  .cifra b { display: block; font-family: 'Fraunces', serif; font-size: 17pt; color: var(--marca); line-height: 1.1; }
+  .cifra span { font-size: 8pt; color: var(--suave); }
+  /* Portada */
+  .portada { background: var(--marca); color: var(--crema); padding: 24mm 20mm; justify-content: space-between; }
+  .portada .curso { font-size: 8.5pt; letter-spacing: .16em; text-transform: uppercase; color: #CFE3DF; font-weight: 700; }
+  .portada h1 { color: var(--crema); font-size: 38pt; margin: 6mm 0 2mm; line-height: 1.02; }
+  .portada .sub { font-size: 13pt; color: #DCEBE8; max-width: 150mm; line-height: 1.4; }
+  .portada .banda { background: var(--ocre); color: var(--blanco); display: inline-block; padding: 1.6mm 3.5mm; border-radius: 1mm; font-weight: 700; letter-spacing: .1em; font-size: 8.5pt; text-transform: uppercase; margin-top: 9mm; }
+  .portada .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; border-top: 1px solid rgba(251,248,243,.35); padding-top: 6mm; font-size: 10.5pt; }
+  .portada .datos small { display: block; font-size: 7.5pt; letter-spacing: .14em; text-transform: uppercase; color: #CFE3DF; font-weight: 700; margin-bottom: 1mm; }
+  .indice-fila { display: flex; align-items: baseline; gap: 2mm; padding: 2.1mm 0; border-bottom: 1px dotted var(--linea); font-size: 10.5pt; }
+  .indice-fila .n { color: var(--marca); font-weight: 700; width: 11mm; }
+  .indice-fila .t { flex: 1; }
+  .indice-fila .p { color: var(--suave); }
+  .indice-fila.sub { padding-left: 11mm; font-size: 9.6pt; color: var(--suave); }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+<!-- 1 · PORTADA -->
+<section class="pagina portada">
+  <div>
+    <div class="curso">Diseño de Software I · Proyecto final · Entrega 2</div>
+    <h1>Portal Inmobiliario<br>— Barranquilla</h1>
+    <p class="sub">De la nube a una arquitectura 100&nbsp;% local: fotos en Cloudflare R2, asistente de IA con RAG sobre Ollama, tareas en segundo plano con RabbitMQ y actualización en vivo con WebSockets.</p>
+    <span class="banda">Arquitectura, mensajería, IA local y tiempo real</span>
+  </div>
+  <div class="datos">
+    <div><small>Integrantes</small>Daniel Beltrán · Juan Diego Álvarez · Sebastián Salgado</div>
+    <div><small>Docente</small>Daniel Romero</div>
+    <div><small>Lugar y fecha</small>Barranquilla, Colombia · Noviembre de 2026</div>
+    <div><small>Repositorio</small>danielbeltran0418/portal-inmobiliario-uninorte</div>
+  </div>
+</section>
+
+<!-- 2 · ÍNDICE -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>Índice</span></div>
+  <p class="sec">Contenido</p>
+  <h1>Índice</h1>
+  <p class="lead">El documento sigue el mismo orden de la Entrega 1 (ítems 2.1 a 2.7) y lo actualiza a la arquitectura nueva. Lo que cambia o se agrega se marca con <span class="cambia">cambia</span> o <span class="nuevo">nuevo</span>.</p>
+  <div class="indice-fila"><span class="n">2.1</span><span class="t">Contexto del problema y alcance de la entrega</span><span class="p">3</span></div>
+  <div class="indice-fila"><span class="n">2.2</span><span class="t">Actores del sistema</span><span class="p">6</span></div>
+  <div class="indice-fila"><span class="n">2.3</span><span class="t">Equipo del proyecto</span><span class="p">7</span></div>
+  <div class="indice-fila"><span class="n">2.4</span><span class="t">Requerimientos funcionales y no funcionales</span><span class="p">8</span></div>
+  <div class="indice-fila"><span class="n">2.5</span><span class="t">Estructura del sistema</span><span class="p">11</span></div>
+  <div class="indice-fila"><span class="n">2.6</span><span class="t">División por módulos</span><span class="p">13</span></div>
+  <div class="indice-fila"><span class="n">2.7</span><span class="t">Artefactos</span><span class="p">14</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Historias de usuario nuevas</span><span class="p">14</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Diagrama de componentes (Mermaid)</span><span class="p">15</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Base de datos: tablas nuevas (Mermaid)</span><span class="p">16</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Diagrama de actividades: agendar con el asistente (Mermaid)</span><span class="p">17</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Diagramas de secuencia (2, Mermaid)</span><span class="p">18</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Colas: reintentos y cola de muertos · Indexado RAG (Mermaid)</span><span class="p">20</span></div>
+  <div class="indice-fila sub"><span class="n"></span><span class="t">Diagrama de despliegue (Mermaid)</span><span class="p">21</span></div>
+  <div class="indice-fila"><span class="n">2.8</span><span class="t">Verificación: pruebas, integración continua y problemas resueltos</span><span class="p">22</span></div>
+  <div class="nota" style="margin-top:6mm"><b>Fuentes.</b> Las cifras, tablas y límites de este documento salen del código del repositorio: migraciones (<code>supabase/migrations</code>, 73 archivos), código fuente (<code>src/</code>), <code>docker-compose.yml</code> y la documentación técnica (<code>docs/ARQUITECTURA.md</code>, <code>COLAS.md</code>, <code>RAG.md</code>, <code>R2.md</code>, <code>TIEMPO-REAL.md</code>). Los diagramas están escritos en Mermaid y reflejan la implementación actual.</div>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>2</span></div>
+</section>
+
+<!-- 3 · 2.1 CONTEXTO -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.1 Contexto del problema</span></div>
+  <p class="sec">2.1 · Contexto del problema</p>
+  <h1>Qué cambia en la Entrega 2</h1>
+  <p class="lead">La Entrega 1 dependía de cinco servicios en la nube. La Entrega 2 lleva todo a la máquina del equipo con docker-compose; solo las fotos quedan en Cloudflare R2. Las reglas de negocio de la Entrega 1 se mantienen intactas.</p>
+  <table>
+    <tr><th style="width:22%">Pieza</th><th style="width:30%">Entrega 1</th><th>Entrega 2</th></tr>
+    <tr><td class="id">Base de datos y auth</td><td>Supabase en la nube</td><td><span class="cambia">cambia</span> Supabase autoalojado en docker-compose: Postgres 17 con pgvector, GoTrue, PostgREST y un gateway nginx</td></tr>
+    <tr><td class="id">Fotos</td><td>Supabase Storage</td><td><span class="cambia">cambia</span> Cloudflare R2 con el SDK de S3 (<code>@aws-sdk/client-s3</code>); bucket privado y URL firmada</td></tr>
+    <tr><td class="id">Asistente de IA</td><td>OpenAI con Gemini de respaldo</td><td><span class="cambia">cambia</span> Ollama local en la GPU: <code>qwen2.5:7b</code> (chat) y <code>bge-m3</code> (embeddings), con RAG</td></tr>
+    <tr><td class="id">Base vectorial</td><td>No existía</td><td><span class="nuevo">nuevo</span> pgvector 0.8.2 con índices HNSW dentro del mismo Postgres</td></tr>
+    <tr><td class="id">Tareas en segundo plano</td><td><code>after()</code> de Next y cron de Vercel</td><td><span class="cambia">cambia</span> RabbitMQ 4.2 con workers, reintentos, cola de muertos e idempotencia; un programador reemplaza el cron</td></tr>
+    <tr><td class="id">Actualización en vivo</td><td>No existía (había que recargar)</td><td><span class="nuevo">nuevo</span> Servidor WebSocket con ticket JWT, keep-alive (ping/pong) y reconexión</td></tr>
+    <tr><td class="id">Correo</td><td>Resend</td><td><span class="cambia">cambia</span> SMTP local a Mailpit; Resend sigue disponible si se configura</td></tr>
+    <tr><td class="id">Despliegue</td><td>Vercel</td><td><span class="cambia">cambia</span> docker-compose; <code>npm run portal:arriba</code> levanta todo con un comando</td></tr>  </table>
+  <div class="nota"><b>Por qué.</b> Lo pide el enunciado de la Entrega 2 (los seis requisitos de la página siguiente). Además, con el modelo en local los mensajes de los compradores no salen a un proveedor externo.</div>
+  <h2>Objetivos específicos</h2>
+  <ol>
+    <li>Reemplazar cada servicio en la nube por su equivalente local sin cambiar las pantallas ni las reglas de negocio.</li>
+    <li>Sacar de la petición del usuario todo lo lento (IA, correos, indexado) y garantizar que se ejecute aunque falle una vez.</li>
+    <li>Que el asistente responda con información real del portal y agende visitas en los horarios reales del propietario.</li>
+    <li>Que el chat y la bandeja del vendedor se actualicen solos, sin exponer datos por el canal en vivo.</li>
+  </ol>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>3</span></div>
+</section>
+
+<!-- 4 · 2.1 OBJETIVOS Y REQUISITOS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.1 Contexto del problema</span></div>
+  <p class="sec">2.1 · Contexto del problema</p>
+  <h1>Alcance de la entrega</h1>
+  <p><b>Objetivo general.</b> Rediseñar la arquitectura del portal para que funcione completa en local, con almacenamiento de objetos en Cloudflare R2, un asistente de IA con recuperación aumentada (RAG) sobre un modelo local, procesamiento asíncrono con colas y actualización en tiempo real, sin perder ninguna regla de negocio de la Entrega 1.</p>
+  <h2>Requisitos técnicos y cómo se cumplen</h2>
+  <table>
+    <tr><th style="width:24%">Requisito</th><th>Cómo lo cumple el proyecto</th><th style="width:17%">Dónde verificarlo</th></tr>
+    <tr><td class="id">Cloudflare R2 con el SDK de S3</td><td>Interfaz <code>AlmacenObjetos</code> con implementación R2. Subir, firmar y borrar en el servidor; la autorización sale de filas leídas con RLS. Toda foto se sirve por <code>/imagen/[id]</code>, que redirige a una URL firmada de 600&nbsp;s.</td><td><code>src/lib/almacenamiento</code>, <code>docs/R2.md</code></td></tr>
+    <tr><td class="id">RAG con modelo local y BD vectorial local</td><td>Ollama en la GPU con <code>qwen2.5:7b</code> y <code>bge-m3</code> (1024 dimensiones). Políticas del portal y propiedades indexadas en pgvector. El asistente recibe como contexto las políticas parecidas a la pregunta y propiedades parecidas a la consultada.</td><td><code>src/lib/rag</code>, <code>src/lib/ia</code>, <code>docs/RAG.md</code></td></tr>
+    <tr><td class="id">Bases de datos 100&nbsp;% locales</td><td>Postgres, auth y API corren en docker-compose; un migrador propio aplica las 73 migraciones y el seed. Arranque desde cero comprobado en un proyecto de Compose aislado.</td><td><code>docker-compose.yml</code>, <code>infra/</code></td></tr>
+    <tr><td class="id">RabbitMQ con workers</td><td>5 tareas con contratos zod, 4 intentos (reintentos a 5&nbsp;s, 30&nbsp;s y 2&nbsp;min), cola de muertos e idempotencia en <code>tareas_procesadas</code>. Un programador publica las tareas diarias.</td><td><code>src/lib/colas</code>, <code>docs/COLAS.md</code></td></tr>
+    <tr><td class="id">WebSockets con keep-alive</td><td>Servidor <code>ws</code> con ticket JWT de 60&nbsp;s, verificación de Origin, ping de protocolo cada 30&nbsp;s, latido para el navegador, reconexión con espera creciente y cierre forzado a la hora para renovar el ticket.</td><td><code>src/lib/tiempo-real</code>, <code>docs/TIEMPO-REAL.md</code></td></tr>
+    <tr><td class="id">Diagramas Mermaid</td><td>Arquitectura, componentes, 4 flujos de datos y despliegue en <code>docs/ARQUITECTURA.md</code>; los de este documento también son Mermaid.</td><td><code>docs/ARQUITECTURA.md</code></td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>4</span></div>
+</section>
+
+<!-- 5 · 2.1 SUPUESTOS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.1 Contexto del problema</span></div>
+  <p class="sec">2.1 · Contexto del problema</p>
+  <h1>Supuestos, restricciones y justificación</h1>
+  <div class="dos">
+    <div class="tarjeta">
+      <h3>Supuestos</h3>
+      <ul>
+        <li>El equipo de desarrollo tiene Docker Desktop y una GPU NVIDIA para Ollama; sin GPU, Ollama corre en CPU (más lento).</li>
+        <li>Cloudflare R2 es el único servicio externo obligatorio; sin sus claves el portal funciona, pero no se pueden subir fotos.</li>
+        <li>El vendedor mantiene al día su disponibilidad semanal.</li>
+        <li>Todas las horas se interpretan en <code>America/Bogota</code>.</li>
+        <li>Los correos de desarrollo se revisan en Mailpit (<code>127.0.0.1:56324</code>).</li>
+      </ul>
+    </div>
+    <div class="tarjeta">
+      <h3>Restricciones</h3>
+      <ul>
+        <li>Todos los puertos escuchan solo en <code>127.0.0.1</code>.</li>
+        <li>El modelo de chat es de 7B parámetros: lo que debe ser exacto (franjas, fechas, enlaces, precios) lo decide el código, no el modelo.</li>
+        <li>Visitas de 60 minutos, que empiezan en punto, en los próximos 14 días.</li>
+        <li>Asistente: 10 turnos por conversación, 5 mensajes por minuto y 80.000 tokens.</li>
+        <li>Nunca se edita una migración aplicada: todo cambio de esquema es una migración nueva.</li>
+      </ul>
+    </div>
+  </div>
+  <h2>Justificación de las decisiones</h2>
+  <table>
+    <tr><th style="width:26%">Decisión</th><th>Razón</th></tr>
+    <tr><td class="id">Supabase autoalojado y no Postgres "pelado"</td><td>Las 19 tablas de la Entrega 1 dependen de <code>auth.uid()</code>, del hook de rol en el JWT y de RLS. Autoalojar Supabase conserva esas reglas sin reescribir la seguridad.</td></tr>
+    <tr><td class="id">pgvector dentro del mismo Postgres</td><td>Las búsquedas vectoriales respetan las mismas reglas: solo devuelven propiedades publicadas y nunca el vector. No hay una segunda base que mantener sincronizada.</td></tr>
+    <tr><td class="id">Eventos en vivo con solo ids</td><td>El WebSocket avisa "esta conversación cambió" y el navegador vuelve a leer con su sesión. Así RLS sigue decidiendo qué ve cada uno y el canal en vivo no puede filtrar datos.</td></tr>
+    <tr><td class="id">Interfaz <code>AlmacenObjetos</code></td><td>R2 queda detrás de una interfaz con una implementación en memoria para pruebas. Las pruebas no dependen de la red y el proveedor se puede cambiar.</td></tr>
+    <tr><td class="id">Salida estructurada en el asistente</td><td>Las llamadas nativas a herramientas de qwen2.5:7b llegaban rotas. Ollama impone un esquema JSON mientras el modelo genera, y el código ejecuta las acciones.</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>5</span></div>
+</section>
+
+<!-- 6 · 2.2 ACTORES -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.2 Actores del sistema</span></div>
+  <p class="sec">2.2 · Actores del sistema</p>
+  <h1>Actores y responsabilidades</h1>
+  <p class="lead">Los actores humanos no cambian. Cambian los actores del sistema: el asistente ahora es local y ejecuta acciones, y aparecen los workers y el servidor de tiempo real.</p>
+  <table>
+    <tr><th style="width:19%">Actor</th><th style="width:15%">Tipo</th><th>Responsabilidades</th></tr>
+    <tr><td class="id">Visitante</td><td>Humano, sin cuenta</td><td>Navegar el catálogo (ahora con búsqueda por significado) y registrarse con verificación de correo.</td></tr>
+    <tr><td class="id">Comprador</td><td>Humano</td><td>Enviar leads, conversar con el asistente, ver en vivo sus respuestas, reservar o confirmar visitas, guardar favoritos y búsquedas.</td></tr>
+    <tr><td class="id">Vendedor</td><td>Humano</td><td>Gestionar propiedades y fotos (ahora en R2), definir disponibilidad, aprobar las visitas que propone el asistente desde el menú «Visitas».</td></tr>
+    <tr><td class="id">Super administrador</td><td>Humano</td><td>Moderar, registrar posicionamiento, consultar métricas y auditoría (sin cambios).</td></tr>
+    <tr><td class="id"><span class="cambia">cambia</span> Asistente de IA</td><td>Sistema interno (Ollama local)</td><td>Responder con la ficha y con contexto recuperado (RAG); consultar disponibilidad, proponer la cita y calificar el lead mediante acciones que el código ejecuta y valida.</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> Workers</td><td>Sistema, proceso</td><td>Consumir de RabbitMQ las tareas <code>lead.atender</code>, <code>leads.barrer</code>, <code>cita.avisar</code>, <code>busquedas.notificar</code> y <code>propiedad.indexar</code>, con reintentos e idempotencia.</td></tr>
+    <tr><td class="id"><span class="cambia">cambia</span> Programador</td><td>Sistema, temporal</td><td>Reemplaza el cron de Vercel: publica cada día <code>leads.barrer</code> (06:00 UTC) y <code>busquedas.notificar</code> (08:00 UTC).</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> Servidor de tiempo real</td><td>Sistema, proceso</td><td>Mantener los WebSockets abiertos con keep-alive y reenviar al navegador los eventos de RabbitMQ (solo ids).</td></tr>
+    <tr><td class="id"><span class="cambia">cambia</span> Servicios externos</td><td>Sistema externo</td><td>Solo Cloudflare R2 (fotos). Opcionales: Resend para correo real y Turnstile para captcha.</td></tr>
+  </table>
+  <div class="nota"><b>Regla transversal (sin cambios).</b> El rol viaja en el JWT gracias al hook de GoTrue, ahora autoalojado. Nadie puede cambiarse el rol: lo impiden privilegio de columna, política RLS y trigger.</div>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>6</span></div>
+</section>
+
+<!-- 7 · 2.3 EQUIPO -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.3 Equipo del proyecto</span></div>
+  <p class="sec">2.3 · Equipo del proyecto</p>
+  <h1>Equipo</h1>
+  <table>
+    <tr><th style="width:20%">Nombre</th><th style="width:22%">Rol en el proyecto</th><th>Responsabilidades en la Entrega 2</th><th style="width:19%">Nick en Discord</th></tr>
+    <tr><td class="id">Daniel Beltrán</td><td>Líder del proyecto y desarrollador principal</td><td>Arquitectura local, docker-compose, R2, colas, RAG y tiempo real; diagramas Mermaid</td><td>walter_0609</td></tr>
+    <tr><td class="id">Juan Diego Álvarez</td><td>Analista de requerimientos</td><td>Requerimientos nuevos y no funcionales medibles; diagramas de secuencia</td><td>diego_526__16095</td></tr>
+    <tr><td class="id">Sebastián Salgado</td><td>Diseñador UX y QA</td><td>Historias de usuario, pruebas de punta a punta, diagrama de actividades</td><td>laulopondrazz</td></tr>
+  </table>
+  <h2>Cómo se trabajó</h2>
+  <p>El cambio se entregó en cinco pull requests sobre el repositorio, cada uno con su plan de pruebas. Los cinco están fusionados en <code>main</code>, con la CI en verde.</p>
+  <table>
+    <tr><th style="width:9%">PR</th><th>Contenido</th><th style="width:18%">Tamaño</th><th style="width:13%">Estado</th></tr>
+    <tr><td class="id">#1</td><td>Arquitectura 100&nbsp;% local: docker-compose, R2, RabbitMQ y workers, RAG con Ollama, WebSocket, Mermaid y CI</td><td>138 archivos, +8.392 líneas</td><td>Fusionado</td></tr>
+    <tr><td class="id">#2</td><td>Arranque con un comando: app, workers, programador, tiempo real e indexado en contenedores</td><td>10 archivos, +796</td><td>Fusionado</td></tr>
+    <tr><td class="id">#3</td><td>El asistente no inventa alternativas: búsqueda por propiedad y salvaguarda de enlaces y precios</td><td>13 archivos, +506</td><td>Fusionado</td></tr>
+    <tr><td class="id">#4</td><td>Seis fotos coherentes por publicación de demostración (60 en total)</td><td>69 archivos</td><td>Fusionado</td></tr>
+    <tr><td class="id">#5</td><td>El asistente ejecuta sus acciones y agenda de verdad; visitas pendientes visibles (va sobre el #3)</td><td>31 archivos, +2.093 con el #3</td><td>Fusionado</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>7</span></div>
+</section>
+
+<!-- 8 · 2.4 RF -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.4 Requerimientos</span></div>
+  <p class="sec">2.4 · Requerimientos</p>
+  <h1>Requerimientos funcionales</h1>
+  <p class="lead">33 requerimientos funcionales. RF01–RF13 y RF16–RF25 no cambian (ver Entrega 1). Abajo, los que cambian de implementación, los dos que estaban en desarrollo y los seis nuevos.</p>
+  <table>
+    <tr><th style="width:9%">ID</th><th>Requerimiento</th><th style="width:16%">Actor</th></tr>
+    <tr><td class="id">RF14</td><td><span class="cambia">cambia</span> Atender cada lead nuevo con el asistente: la acción publica <code>lead.atender</code> en RabbitMQ y un worker lo procesa; <code>leads.barrer</code> diario recoge los pendientes.</td><td>Asistente, workers</td></tr>
+    <tr><td class="id">RF15</td><td><span class="cambia">cambia</span> El asistente consulta disponibilidad, propone la cita y califica el lead; el código <b>ejecuta</b> esas acciones y le devuelve el resultado.</td><td>Asistente de IA</td></tr>
+    <tr><td class="id">RF20</td><td><span class="cambia">cambia</span> El resumen diario de búsquedas lo publica el programador como tarea <code>busquedas.notificar</code>.</td><td>Programador, workers</td></tr>
+    <tr><td class="id">RF26</td><td><span class="cambia">implementado</span> Registrar una falta al cancelar o mover con menos de 8&nbsp;h; 3 faltas en 30 días bloquean las reservas 7 días (tabla <code>faltas_cita</code>).</td><td>Sistema</td></tr>
+    <tr><td class="id">RF27</td><td><span class="cambia">implementado</span> Avisar por correo al propietario cuando le agendan, mueven o cancelan una visita (tarea <code>cita.avisar</code>).</td><td>Workers</td></tr>
+    <tr><td class="id">RF28</td><td><span class="nuevo">nuevo</span> Actualizar en vivo el chat del comprador y la bandeja del vendedor cuando responde el asistente, sin recargar.</td><td>Servidor de tiempo real</td></tr>
+    <tr><td class="id">RF29</td><td><span class="nuevo">nuevo</span> Buscar en el catálogo por significado («apartamento luminoso cerca al mar»), unido a la búsqueda por palabras.</td><td>Visitante, comprador</td></tr>
+    <tr><td class="id">RF30</td><td><span class="nuevo">nuevo</span> Responder con las políticas del portal y con propiedades parecidas reales (RAG), sin inventar enlaces ni precios.</td><td>Asistente de IA</td></tr>
+    <tr><td class="id">RF31</td><td><span class="nuevo">nuevo</span> Entender el día, la hora y la parte del día que pide el comprador («el lunes en la mañana») y proponer la franja real.</td><td>Asistente de IA</td></tr>
+    <tr><td class="id">RF32</td><td><span class="nuevo">nuevo</span> Mostrar las visitas pendientes de confirmación: contador en el menú del vendedor y aviso en la solicitud del comprador.</td><td>Vendedor, comprador</td></tr>
+    <tr><td class="id">RF33</td><td><span class="nuevo">nuevo</span> Procesar en segundo plano las tareas lentas (IA, correos, indexado) con reintentos y cola de muertos.</td><td>Workers</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>8</span></div>
+</section>
+
+<!-- 9 · 2.4 RNF 1 -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.4 Requerimientos</span></div>
+  <p class="sec">2.4 · Requerimientos</p>
+  <h1>Requerimientos no funcionales (1 de 2)</h1>
+  <p class="lead">15 requerimientos medibles. Los de la Entrega 1 se actualizan a la arquitectura nueva; RNF11–RNF15 son nuevos.</p>
+  <table>
+    <tr><th style="width:8%">ID</th><th style="width:16%">Atributo</th><th>Métrica</th><th style="width:30%">Cómo se verifica</th></tr>
+    <tr><td class="id">RNF01</td><td>Seguridad · acceso</td><td><span class="cambia">cambia</span> El 100&nbsp;% de las tablas de <code>public</code> tiene RLS.</td><td>23 de 23 tablas (antes 19); 340 pruebas en <code>tests/rls</code>.</td></tr>
+    <tr><td class="id">RNF02</td><td>Seguridad · contraseñas</td><td>Mínimo 12 caracteres.</td><td><code>GOTRUE_PASSWORD_MIN_LENGTH: 12</code> y zod.</td></tr>
+    <tr><td class="id">RNF03</td><td>Seguridad · fuerza bruta</td><td>5 intentos de login en 15 min; 3 registros por hora desde una IP.</td><td><code>accion_bloqueada</code>; la IP la escribe un proxy de confianza.</td></tr>
+    <tr><td class="id">RNF04</td><td>Disponibilidad · IA</td><td><span class="cambia">cambia</span> Cada llamada a Ollama espera como máximo 60&nbsp;s (incluida la lectura de la respuesta); si falla, respuesta de contingencia y búsqueda por palabras.</td><td><code>TIMEOUT_MS_DEFAULT = 60_000</code> en <code>src/lib/ia/cliente.ts</code>.</td></tr>
+    <tr><td class="id">RNF05</td><td>Uso de la IA</td><td><span class="cambia">cambia</span> 10 turnos por conversación, 5 mensajes por minuto y 80.000 tokens (antes 15.000).</td><td>Migración <code>20261124000200</code>; prueba <code>ia-limites</code>.</td></tr>
+    <tr><td class="id">RNF06</td><td>Privacidad · imágenes</td><td><span class="cambia">cambia</span> Bucket R2 privado; URL firmada de 600&nbsp;s emitida en el servidor; 0 metadatos EXIF.</td><td><code>SEGUNDOS_FIRMA = 600</code> en <code>/imagen/[id]</code>.</td></tr>
+    <tr><td class="id">RNF07</td><td>Integridad · agenda</td><td>0 visitas solapadas por vendedor; toda cita dura 60 min.</td><td>Restricción <code>EXCLUDE</code> y <code>CHECK</code> en <code>citas</code>.</td></tr>
+    <tr><td class="id">RNF08</td><td>Rendimiento · imágenes</td><td>WebP calidad 80, ancho máximo 1.600 px.</td><td><code>src/lib/imagenes/procesar.ts</code>.</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>9</span></div>
+</section>
+
+<!-- 10 · 2.4 RNF 2 -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.4 Requerimientos</span></div>
+  <p class="sec">2.4 · Requerimientos</p>
+  <h1>Requerimientos no funcionales (2 de 2)</h1>
+  <table>
+    <tr><th style="width:8%">ID</th><th style="width:16%">Atributo</th><th>Métrica</th><th style="width:30%">Cómo se verifica</th></tr>
+    <tr><td class="id">RNF09</td><td>Mantenibilidad · pruebas</td><td><span class="cambia">cambia</span> El 100&nbsp;% de la suite unitaria pasa. La meta de «menos de 10&nbsp;s» ya no se cumple: con 1.272 pruebas tarda entre 10 y 31&nbsp;s según la carga (con Docker y Ollama encendidos). Nueva meta: menos de 60&nbsp;s.</td><td><code>npx vitest run tests/unit</code>: 1.272 de 1.272 (25/11/2026).</td></tr>
+    <tr><td class="id">RNF10</td><td>Seguridad web</td><td>El 100&nbsp;% de las páginas con CSP con nonce; <code>img-src</code> limitado a R2 y <code>connect-src</code> al WebSocket propio.</td><td><code>npm run verificar:render</code>; <code>cabeceras.ts</code>.</td></tr>
+    <tr><td class="id">RNF11</td><td><span class="nuevo">nuevo</span> Resiliencia · colas</td><td>Toda tarea se intenta hasta 4 veces (reintentos a 5&nbsp;s, 30&nbsp;s y 2&nbsp;min); después va a la cola de muertos con su motivo. Una tarea repetida no se procesa dos veces.</td><td><code>MAXIMO_INTENTOS = 4</code>; tabla <code>tareas_procesadas</code>; 5 pruebas contra RabbitMQ real.</td></tr>
+    <tr><td class="id">RNF12</td><td><span class="nuevo">nuevo</span> Tiempo real · keep-alive</td><td>Ping cada 30&nbsp;s y cierre de la conexión que no responde; el navegador reconecta tras 75&nbsp;s de silencio con espera de 1 a 30&nbsp;s; ticket de 60&nbsp;s; máximo 10 conexiones por usuario.</td><td><code>INTERVALO_LATIDO_MS = 30_000</code>; <code>tiempo-real-servidor.test.ts</code>.</td></tr>
+    <tr><td class="id">RNF13</td><td><span class="nuevo">nuevo</span> Portabilidad</td><td>El portal completo arranca con un comando; puertos solo en <code>127.0.0.1</code>.</td><td><code>npm run portal:arriba</code>; <code>docker-compose.yml</code>.</td></tr>
+    <tr><td class="id">RNF14</td><td><span class="nuevo">nuevo</span> Privacidad · IA</td><td>0 mensajes de compradores enviados a proveedores externos de IA.</td><td>El único cliente de IA apunta a <code>OLLAMA_URL</code> local.</td></tr>
+    <tr><td class="id">RNF15</td><td><span class="nuevo">nuevo</span> Veracidad · IA</td><td>0 enlaces o precios en las respuestas que no salgan de la ficha, de la lista real de alternativas o del mensaje del comprador.</td><td>Salvaguarda determinista <code>salvaguarda.ts</code>; casos reales del modelo en las pruebas.</td></tr>
+  </table>
+  <div class="nota ocre"><b>Lección de la entrega.</b> Probar con el modelo real mostró que un modelo de 7B lee mal listas y fechas: negaba franjas libres y llegó a proponer una cita en 2022. Por eso RNF15 y RF31 ponen lo exacto en el código: la IA redacta y el código decide.</div>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>10</span></div>
+</section>
+
+<!-- 11 · 2.5 ESTRUCTURA: DIAGRAMA -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.5 Estructura del sistema</span></div>
+  <p class="sec">2.5 · Estructura del sistema</p>
+  <h1>Componentes y relaciones</h1>
+  <p class="lead">Quién habla con quién. Las flechas punteadas son asíncronas (colas y eventos). El navegador nunca habla con Postgres ni con RabbitMQ.</p>
+  <div class="diagrama" data-diagrama="arquitectura"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>flowchart</code>), igual al de <code>docs/ARQUITECTURA.md</code>. Todo corre en docker-compose salvo Cloudflare R2.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>11</span></div>
+</section>
+
+<!-- 12 · 2.5 ESTRUCTURA: TABLA -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.5 Estructura del sistema</span></div>
+  <p class="sec">2.5 · Estructura del sistema</p>
+  <h1>Responsabilidad de cada componente</h1>
+  <table>
+    <tr><th style="width:21%">Componente</th><th>Responsabilidad</th><th style="width:27%">Se relaciona con</th></tr>
+    <tr><td class="id">Navegador</td><td>Interfaz de cada rol; abre un WebSocket solo para enterarse de cambios.</td><td>Next por HTTPS; servidor WebSocket; R2 (fotos con URL firmada)</td></tr>
+    <tr><td class="id">Next.js 16 (proxy, páginas, server actions)</td><td>Verificar sesión y rol en el servidor, emitir la CSP con nonce, validar con zod y orquestar los casos de uso. Publica tareas y eventos.</td><td>Gateway de Supabase, RabbitMQ, Ollama (búsqueda), R2</td></tr>
+    <tr><td class="id">Gateway nginx + GoTrue + PostgREST</td><td>La misma API que espera <code>supabase-js</code>, bajo un solo puerto; GoTrue pone el rol en el JWT.</td><td>Postgres; Mailpit (correos de cuenta)</td></tr>
+    <tr><td class="id">Postgres 17 + pgvector</td><td>Datos, RLS, triggers, funciones RPC y búsquedas vectoriales (HNSW) que solo devuelven publicadas.</td><td>Toda la lógica, vía los clientes</td></tr>
+    <tr><td class="id">RabbitMQ</td><td>Exchanges <code>portal.tareas</code>, <code>portal.reintentos</code>, <code>portal.muertos</code> (DLQ) y <code>portal.eventos</code>.</td><td>Next, programador, workers, servidor WebSocket</td></tr>
+    <tr><td class="id">Workers</td><td>Atender leads con IA, avisos de citas, alertas de búsquedas e indexado; idempotentes.</td><td>RabbitMQ, Postgres (service_role), Ollama, SMTP</td></tr>
+    <tr><td class="id">Programador</td><td>Publicar las tareas diarias (reemplaza el cron de Vercel).</td><td>RabbitMQ</td></tr>
+    <tr><td class="id">Servidor WebSocket</td><td>Ticket JWT, Origin, keep-alive y reenvío de eventos a los destinatarios.</td><td>RabbitMQ, navegador</td></tr>
+    <tr><td class="id">Ollama (GPU)</td><td><code>qwen2.5:7b</code> para el chat con salida estructurada y <code>bge-m3</code> para embeddings.</td><td>Workers, Next</td></tr>
+    <tr><td class="id">Cloudflare R2</td><td>Bucket privado de fotos; solo el servidor firma y borra.</td><td>Next (SDK de S3), navegador (GET firmado)</td></tr>
+    <tr><td class="id">Mailpit</td><td>Atrapa los correos en desarrollo (cuenta, citas, alertas).</td><td>GoTrue, workers</td></tr>
+  </table>
+  <div class="nota"><b>RLS sigue siendo la última barrera.</b> Las consultas de usuario van con su sesión. Solo los workers y las tareas del sistema usan <code>service_role</code>, y siempre después de verificar sesión y rol.</div>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>12</span></div>
+</section>
+
+<!-- 13 · 2.6 MÓDULOS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.6 División por módulos</span></div>
+  <p class="sec">2.6 · División por módulos</p>
+  <h1>Módulos</h1>
+  <p class="lead">Los sub-proyectos SP0–SP7 de la Entrega 1 siguen igual por fuera. Se agregan cinco módulos de infraestructura (SP8–SP12) que cambian cómo funcionan por dentro.</p>
+  <table>
+    <tr><th style="width:20%">Módulo</th><th>Funcionalidad</th><th style="width:27%">Dónde está en el código</th><th style="width:11%">RF</th></tr>
+    <tr><td class="id">SP0–SP7</td><td>Fundación, catálogo, panel del comprador, panel del vendedor, leads, citas, asistente y super admin (ver Entrega 1).</td><td><code>(auth)</code>, <code>[barrio]</code>, <code>mi-cuenta</code>, <code>panel</code>, <code>control</code></td><td>RF01–27</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> SP8 · Infraestructura local</td><td>docker-compose, migrador, generador de entorno, arranque con un comando, proxy con IP de confianza.</td><td><code>docker-compose.yml</code>, <code>infra/</code>, <code>Dockerfile</code></td><td>—</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> SP9 · Almacenamiento R2</td><td>Interfaz <code>AlmacenObjetos</code>, implementación R2 y en memoria, URL firmada, limpieza de huérfanos.</td><td><code>lib/almacenamiento</code>, <code>imagen/[id]</code></td><td>RF06</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> SP10 · Colas y workers</td><td>Contratos zod, topología, publicador, consumidor con reintentos y DLQ, idempotencia, programador.</td><td><code>lib/colas</code>, <code>scripts/workers.ts</code></td><td>RF14, 20, 27, 33</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> SP11 · IA local y RAG</td><td>Cliente de Ollama, embeddings, fragmentado e indexado, recuperación, acciones con salida estructurada, salvaguarda.</td><td><code>lib/ia</code>, <code>lib/rag</code>, <code>lib/catalogo/semantica</code></td><td>RF15, 29–31</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> SP12 · Tiempo real</td><td>Eventos, ticket JWT, servidor WebSocket, hook del navegador con reconexión.</td><td><code>lib/tiempo-real</code>, <code>components/tiempo-real</code></td><td>RF28</td></tr>
+    <tr><td class="id"><span class="cambia">cambia</span> SP5 · Citas</td><td>Menú del vendedor con contador de visitas por confirmar; aviso de visita pendiente al comprador.</td><td><code>panel/layout.tsx</code>, <code>mi-cuenta</code></td><td>RF32</td></tr>
+    <tr><td class="id"><span class="nuevo">nuevo</span> Integración continua</td><td>GitHub Actions levanta la pila con docker compose y corre todas las suites con un Ollama falso (el runner no tiene GPU).</td><td><code>.github/workflows/ci.yml</code></td><td>—</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>13</span></div>
+</section>
+
+<!-- 14 · 2.7 HISTORIAS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Historias de usuario</span></div>
+  <p class="sec">2.7 · Artefactos</p>
+  <h1>Historias de usuario nuevas</h1>
+  <p class="lead">HU01–HU18 siguen vigentes (ver Entrega 1). Estas cinco cubren los requerimientos nuevos.</p>
+  <table>
+    <tr><th style="width:8%">ID</th><th>Historia</th><th style="width:10%">RF</th><th style="width:31%">Criterio de aceptación</th></tr>
+    <tr><td class="id">HU19</td><td>Como comprador, quiero ver la respuesta del asistente apenas llega, para no recargar la página.</td><td>RF28</td><td>Sin recargar, el chat muestra la respuesta; mientras tanto se ve «El asistente está escribiendo…».</td></tr>
+    <tr><td class="id">HU20</td><td>Como visitante, quiero buscar con mis palabras («cerca al mar, luminoso») para encontrar lo que imagino.</td><td>RF29</td><td>Aparecen propiedades parecidas aunque no tengan esas palabras; si la IA cae, funciona la búsqueda por palabras.</td></tr>
+    <tr><td class="id">HU21</td><td>Como comprador, quiero preguntarle al asistente por opciones más baratas o parecidas, para comparar.</td><td>RF30</td><td>Solo menciona propiedades publicadas reales, con su enlace y precio reales; si no hay, lo dice.</td></tr>
+    <tr><td class="id">HU22</td><td>Como comprador, quiero pedir «el lunes en la mañana» y que me ofrezcan los horarios reales, para agendar rápido.</td><td>RF15, RF31</td><td>Ofrece solo franjas libres de ese día y parte del día; al confirmar, queda la cita propuesta con esa franja exacta.</td></tr>
+    <tr><td class="id">HU23</td><td>Como vendedor, quiero ver cuántas visitas tengo por confirmar, para no dejar a nadie esperando.</td><td>RF32</td><td>El menú del panel muestra el número en «Visitas»; al aprobar, la cita queda confirmada.</td></tr>
+  </table>
+  <h2>Tareas en segundo plano (contratos)</h2>
+  <table>
+    <tr><th style="width:23%">Tarea</th><th>Qué hace</th><th style="width:28%">Quién la publica</th></tr>
+    <tr><td class="id">lead.atender</td><td>Primera respuesta del asistente a un lead nuevo, con RAG y acciones.</td><td>La acción del comprador al contactar</td></tr>
+    <tr><td class="id">leads.barrer</td><td>Atender los leads que se quedaron sin respuesta.</td><td>Programador, 06:00 UTC</td></tr>
+    <tr><td class="id">cita.avisar</td><td>Correo al propietario cuando le agendan, mueven o cancelan.</td><td>Acciones de citas</td></tr>
+    <tr><td class="id">busquedas.notificar</td><td>Resumen diario de coincidencias de búsquedas guardadas.</td><td>Programador, 08:00 UTC</td></tr>
+    <tr><td class="id">propiedad.indexar</td><td>Calcular o borrar el embedding de una propiedad.</td><td>Editar, publicar o pausar</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>14</span></div>
+</section>
+
+<!-- 15 · 2.7 COMPONENTES -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Componentes</span></div>
+  <p class="sec">2.7 · Artefactos</p>
+  <h1>Diagrama de componentes</h1>
+  <p class="lead">Cómo está organizado el código y qué depende de qué: la interfaz, la lógica de servidor en <code>src/lib</code> y los procesos de <code>scripts/</code>.</p>
+  <div class="diagrama" data-diagrama="componentes"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>flowchart</code>). Las flechas van del que usa al usado.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>15</span></div>
+</section>
+
+<!-- 16 · 2.7 BASE DE DATOS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Base de datos</span></div>
+  <p class="sec">2.7 · Artefactos</p>
+  <h1>Base de datos: tablas nuevas</h1>
+  <p class="lead">De 19 a 23 tablas, todas con RLS. Las cuatro nuevas no tienen políticas para usuarios: solo las lee y escribe el sistema, y la búsqueda pública pasa por funciones <code>SECURITY DEFINER</code> que nunca devuelven el vector.</p>
+  <div class="diagrama" data-diagrama="bd" style="flex:0 0 auto; height: 118mm"></div>
+  <table>
+    <tr><th style="width:26%">Tabla o función</th><th>Para qué</th></tr>
+    <tr><td class="id">propiedades_embeddings</td><td>Un vector de 1024 dimensiones por propiedad publicada, con la huella del texto para no recalcular si no cambió.</td></tr>
+    <tr><td class="id">conocimiento_fragmentos</td><td>Las políticas del portal (<code>docs/conocimiento/*.md</code>) partidas por secciones, con su vector.</td></tr>
+    <tr><td class="id">tareas_procesadas</td><td>Idempotencia: una tarea repetida por RabbitMQ no se ejecuta dos veces.</td></tr>
+    <tr><td class="id">faltas_cita</td><td>Faltas por cancelar o mover con menos de 8 h (RF26).</td></tr>
+    <tr><td class="id">buscar_* (3 funciones)</td><td><code>buscar_propiedades_semanticas</code>, <code>buscar_propiedades_parecidas</code> y <code>buscar_conocimiento</code>: solo ids y similitud de publicadas; <code>REVOKE EXECUTE FROM PUBLIC</code>.</td></tr>
+  </table>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>16</span></div>
+</section>
+
+<!-- 17 · 2.7 ACTIVIDADES -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Actividades</span></div>
+  <p class="sec">2.7 · Diagrama de actividades</p>
+  <h1>Agendar una visita con el asistente</h1>
+  <p class="lead">Actualiza el diagrama de la Entrega 1: el asistente ya no solo conversa, ejecuta acciones, y lo exacto lo decide el código.</p>
+  <div class="diagrama" data-diagrama="actividades"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>flowchart</code>). Fuente: <code>src/lib/ia/conversar.ts</code>, <code>agendamiento.ts</code> y <code>panel/leads/acciones-ia.ts</code>.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>17</span></div>
+</section>
+
+<!-- 18 · 2.7 SECUENCIA 1 -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Secuencia</span></div>
+  <p class="sec">2.7 · Diagrama de secuencia 1 de 2</p>
+  <h1>Un comprador contacta y el chat se llena solo</h1>
+  <p class="lead">El recorrido más largo: atraviesa la cola, el worker, la IA con RAG y el tiempo real.</p>
+  <div class="diagrama" data-diagrama="secuencia1"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>sequenceDiagram</code>). El evento solo lleva ids: el navegador vuelve a leer con su sesión y RLS decide qué ve.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>18</span></div>
+</section>
+
+<!-- 19 · 2.7 SECUENCIA 2 -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Secuencia</span></div>
+  <p class="sec">2.7 · Diagrama de secuencia 2 de 2</p>
+  <h1>Fotos en Cloudflare R2: subida y lectura</h1>
+  <p class="lead">La autorización pasa al servidor: solo se firman o borran rutas sacadas de filas leídas con RLS, y el bucket nunca es público.</p>
+  <div class="diagrama" data-diagrama="secuencia2"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>sequenceDiagram</code>). Fuente: <code>panel/propiedades/acciones-imagenes.ts</code>, <code>imagen/[id]/route.ts</code>.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>19</span></div>
+</section>
+
+<!-- 20 · 2.7 COLAS + INDEXADO -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Colas y RAG</span></div>
+  <p class="sec">2.7 · Artefactos</p>
+  <h1>Reintentos, cola de muertos e indexado</h1>
+  <h2>Ciclo de una tarea en RabbitMQ</h2>
+  <div class="diagrama" data-diagrama="colas" style="flex:0 0 auto; height: 88mm"></div>
+  <h2>Indexado y búsqueda semántica</h2>
+  <div class="diagrama" data-diagrama="indexado" style="flex:0 0 auto; height: 98mm"></div>
+  <p class="leyenda">Diagramas Mermaid (<code>flowchart</code>). Si Ollama no responde, el catálogo vuelve a la búsqueda por palabras (ILIKE).</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>20</span></div>
+</section>
+
+<!-- 21 · 2.7 DESPLIEGUE -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.7 Artefactos · Despliegue</span></div>
+  <p class="sec">2.7 · Artefactos</p>
+  <h1>Diagrama de despliegue</h1>
+  <p class="lead">Una sola máquina Windows con Docker Desktop (WSL2). <code>npm run portal:arriba</code> levanta todos los contenedores; la GPU llega a Ollama.</p>
+  <div class="diagrama" data-diagrama="despliegue"></div>
+  <p class="leyenda">Diagrama Mermaid (<code>flowchart</code>). Todos los puertos escuchan solo en <code>127.0.0.1</code>.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>21</span></div>
+</section>
+
+<!-- 22 · 2.8 VERIFICACIÓN -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.8 Verificación</span></div>
+  <p class="sec">2.8 · Verificación</p>
+  <h1>Pruebas e integración continua</h1>
+  <div class="cifras">
+    <div class="cifra"><b>1.272</b><span>pruebas unitarias en verde</span></div>
+    <div class="cifra"><b>340</b><span>pruebas de RLS contra Postgres real</span></div>
+    <div class="cifra"><b>5</b><span>pruebas de colas contra RabbitMQ real</span></div>
+    <div class="cifra"><b>32</b><span>pruebas E2E en navegador</span></div>
+  </div>
+  <table>
+    <tr><th style="width:24%">Suite</th><th>Qué comprueba</th></tr>
+    <tr><td class="id">Unitarias</td><td>Contratos de colas, ticket y servidor WebSocket, fragmentado RAG, salvaguarda, acciones del asistente (con salidas reales de qwen2.5 como casos), menú del vendedor.</td></tr>
+    <tr><td class="id">RLS</td><td>Que cada tabla nueva niega lectura y escritura a usuarios (código <code>42501</code>) y que las búsquedas solo devuelven publicadas; el despachador ejecuta las acciones contra la base real.</td></tr>
+    <tr><td class="id">Colas</td><td>Reintentos, cola de muertos e idempotencia contra un RabbitMQ real.</td></tr>
+    <tr><td class="id">E2E (Playwright)</td><td>Recorrido completo: lead → cola → worker → IA con RAG → evento → chat actualizado sin recargar; fotos subidas y leídas desde R2 real.</td></tr>
+    <tr><td class="id">CI (GitHub Actions)</td><td>gitleaks, lint, tipos, unitarias, RLS, colas, E2E con un Ollama falso, build y verificación de render dinámico. En verde en los PR #1 a #5.</td></tr>
+  </table>
+  <h2>Ciclos de falsificación</h2>
+  <p>Cada control de seguridad nuevo se rompió a propósito para ver que su prueba falla, y luego se restauró: subida de fotos a una propiedad ajena, idempotencia de los workers, <code>REVOKE</code> de las tablas nuevas, filtro de publicadas en la búsqueda, Origin y destinatarios del WebSocket, IP de confianza del proxy, salvaguarda del asistente y tope de tokens.</p>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>22</span></div>
+</section>
+
+<!-- 23 · 2.8 PROBLEMAS -->
+<section class="pagina">
+  <div class="enc"><span>Portal Inmobiliario — Barranquilla · Entrega 2</span><span>2.8 Verificación</span></div>
+  <p class="sec">2.8 · Verificación</p>
+  <h1>Problemas encontrados y decisiones</h1>
+  <p class="lead">Probar con el modelo real y en el navegador destapó fallos que las pruebas automáticas no veían. Todos quedaron corregidos y con una prueba que los detecta.</p>
+  <table>
+    <tr><th style="width:30%">Problema</th><th style="width:30%">Causa</th><th>Decisión</th></tr>
+    <tr><td>El asistente respondía «Invocando la función…» y nunca agendaba</td><td>Nadie ejecutaba las acciones; la etiqueta de herramienta de qwen2.5 llegaba rota</td><td>Salida estructurada con esquema JSON; el código ejecuta las acciones en rondas acotadas</td></tr>
+    <tr><td>Negaba franjas libres y propuso una cita en 2022</td><td>Un modelo de 7B lee mal listas y fechas</td><td>Día, hora y parte del día salen del mensaje; el código decide la coincidencia y reserva la franja real</td></tr>
+    <tr><td>Inventó tres apartamentos con enlaces falsos</td><td>Las alternativas se buscaban con la pregunta</td><td>Búsqueda por la propiedad, prompt explícito y salvaguarda de enlaces y precios</td></tr>
+    <tr><td>La conversación se cerraba al cuarto mensaje</td><td>Tope de 15.000 tokens pensado para APIs de pago</td><td>Tope a 80.000 con una migración nueva; mensaje claro</td></tr>
+    <tr><td>El comprador escribía dos veces y el vendedor no veía las visitas pendientes</td><td>El primer mensaje lo responde un worker, sin indicador; el panel no tenía menú</td><td>Indicador «escribiendo…»; menú del vendedor con contador; aviso al comprador</td></tr>
+    <tr><td>El registro fallaba con la app en contenedor</td><td>En producción se exige la IP real del cliente</td><td>Proxy nginx que reemplaza la cabecera de IP; probado que una IP falsa no pasa</td></tr>
+    <tr><td>La CI fallaba de forma intermitente en una prueba del WebSocket</td><td>Carrera entre el cierre del cliente y el del servidor</td><td>La prueba espera el cierre del servidor (<code>expect.poll</code>)</td></tr>
+  </table>
+  <div class="nota"><b>Estado.</b> Los seis requisitos de la entrega están cumplidos y verificados. Los PR #1 a #5 están fusionados en <code>main</code>. Para levantar el portal: <code>npm run portal:arriba</code> (o <code>npm run infra:arriba</code> + <code>npm run dev</code>).</div>
+  <div class="pie"><span>Diseño de Software I · Proyecto final</span><span>23</span></div>
+</section>
+
+<!-- Fuentes de los diagramas: texto plano que Mermaid dibuja al cargar. -->
+<script type="text/plain" id="src-arquitectura">
+flowchart TB
+    nav["Navegador<br/>(comprador, vendedor, admin)"]
+    subgraph app["Aplicación Next.js 16"]
+        proxy["proxy.ts<br/>CSP con nonce · sesión"]
+        rsc["Páginas RSC y<br/>server actions"]
+        rutas["/imagen/[id] ·<br/>/api/tiempo-real/ticket"]
+    end
+    subgraph supa["Supabase autoalojado"]
+        gw["gateway nginx"]
+        gotrue["GoTrue<br/>auth · MFA · rol en JWT"]
+        rest["PostgREST"]
+        pg[("Postgres 17<br/>RLS · pgvector")]
+    end
+    mq{{"RabbitMQ<br/>tareas · eventos"}}
+    workers["Workers"]
+    prog["Programador"]
+    ws["Servidor WebSocket"]
+    ollama["Ollama · GPU<br/>qwen2.5:7b · bge-m3"]
+    correo["Mailpit<br/>SMTP"]
+    r2[("Cloudflare R2<br/>bucket privado")]
+    nav -- HTTPS --> proxy --> rsc
+    proxy --> rutas
+    rsc -- "sesión del usuario" --> gw
+    rutas --> gw
+    gw --> gotrue & rest
+    gotrue --> pg
+    rest --> pg
+    gotrue -- SMTP --> correo
+    rsc -. "tareas y eventos" .-> mq
+    prog -. "tareas diarias" .-> mq
+    mq -. "consume" .-> workers
+    workers -- "service_role" --> gw
+    workers --> ollama
+    workers -- SMTP --> correo
+    workers -. "eventos" .-> mq
+    mq -. "eventos" .-> ws
+    ws <-- "WebSocket<br/>ticket · ping/pong" --> nav
+    rsc -- "embeddings" --> ollama
+    rsc -- "S3: Put/Delete" --> r2
+    rutas -- "firma URL" --> r2
+    nav -- "GET firmado" --> r2
+</script>
+<script type="text/plain" id="src-componentes">
+%%{init: {"flowchart": {"rankSpacing": 110, "nodeSpacing": 18}}}%%
+flowchart TB
+    subgraph ui["Interfaz"]
+        paginas["Páginas: catálogo, ficha,<br/>mi-cuenta, chat, panel"]
+        acciones["Server actions: leads, citas,<br/>propiedades, imágenes, chat IA"]
+        enVivo["RefrescoEnVivo +<br/>useEventosEnVivo"]
+    end
+    subgraph dominio["src/lib"]
+        colas["colas/<br/>contratos · topología · publicador<br/>consumidor · idempotencia"]
+        ia["ia/<br/>cliente · prompts · conversar<br/>despachador · agendamiento · salvaguarda"]
+        rag["rag/<br/>fragmentar · indexar · contexto"]
+        tr["tiempo-real/<br/>eventos · ticket · servidor"]
+        alm["almacenamiento/<br/>AlmacenObjetos · r2 · memoria"]
+        cat["catalogo/<br/>consultas · semántica"]
+        correoMod["correo/<br/>SMTP o Resend"]
+        sb["supabase/<br/>cliente-servidor · cliente-admin"]
+    end
+    subgraph procesos["scripts/"]
+        pw["workers.ts"]
+        pp["programador.ts"]
+        pws["servidor-tiempo-real.ts"]
+        pidx["indexar-ia.ts"]
+    end
+    paginas --> cat & sb & enVivo
+    acciones --> colas & alm & sb & rag
+    enVivo -. "ws" .-> tr
+    pw --> colas
+    colas --> ia & rag & correoMod
+    ia --> rag & sb
+    rag --> sb
+    cat --> rag
+    pp --> colas
+    pws --> tr & colas
+    pidx --> rag & colas
+</script>
+<script type="text/plain" id="src-bd">
+erDiagram
+    propiedades ||--o| propiedades_embeddings : "se indexa en"
+    citas ||--o{ faltas_cita : "puede generar"
+    perfiles ||--o{ faltas_cita : "acumula"
+    propiedades_embeddings {
+        uuid propiedad_id PK "FK a propiedades"
+        text modelo "bge-m3"
+        text huella "sha del texto"
+        vector embedding "1024, índice HNSW"
+    }
+    conocimiento_fragmentos {
+        uuid id PK
+        text fuente "archivo .md"
+        int orden
+        text titulo
+        text contenido
+        vector embedding "1024, índice HNSW"
+    }
+    tareas_procesadas {
+        text tarea PK
+        text id PK "id del sobre"
+        timestamptz procesada_en
+    }
+    faltas_cita {
+        uuid id PK
+        uuid perfil_id FK
+        uuid cita_id FK
+        text motivo
+        timestamptz creado_en
+    }
+</script>
+<script type="text/plain" id="src-actividades">
+flowchart TB
+    subgraph C["Comprador"]
+        c1["Pide visita:<br/>«el lunes en la mañana»"]
+        c2["Lee las franjas<br/>libres y confirma una"]
+        c3["Ve «Visita solicitada,<br/>esperando confirmación»"]
+        c4["Ve la visita confirmada;<br/>dirección 2 h antes"]
+    end
+    subgraph S["Sistema · asistente y código"]
+        s1{"¿Dentro de<br/>los límites?"}
+        s2["Código extrae día, hora<br/>y parte del día del mensaje"]
+        s3["Acción consultar_disponibilidad<br/>→ franjas reales filtradas"]
+        s4["El modelo redacta con el<br/>resumen ya escrito"]
+        s5["Acción proponer_cita con la<br/>franja real que pidió"]
+        s6{"¿Auto-confirmar<br/>activado?"}
+        s7["reservar_cita_como():<br/>sin solape (EXCLUDE)"]
+        s8["Traspaso al vendedor"]
+    end
+    subgraph V["Vendedor"]
+        v1["Ve «Visitas (1)»<br/>en el menú del panel"]
+        v2["Aprueba en un clic"]
+    end
+    c1 --> s1
+    s1 -- "no (tope)" --> s8
+    s1 -- "sí" --> s2 --> s3 --> s4 --> c2
+    c2 --> s5 --> s6
+    s6 -- "sí" --> s7
+    s6 -- "no" --> c3
+    c3 --> v1 --> v2 --> s7
+    s7 --> c4
+</script>
+<script type="text/plain" id="src-secuencia1">
+sequenceDiagram
+    autonumber
+    actor C as Comprador
+    participant N as Next (server action)
+    participant DB as Postgres (RLS)
+    participant MQ as RabbitMQ
+    participant W as Worker
+    participant O as Ollama
+    participant WS as Servidor WebSocket
+    C->>N: «Agendar visita» (formulario)
+    N->>DB: rpc crear_lead (sesión del comprador)
+    DB-->>N: leadId
+    N->>MQ: publica lead.atender {leadId}
+    N-->>C: redirige al chat
+    C->>N: GET /api/tiempo-real/ticket
+    N-->>C: JWT de 60 s
+    C->>WS: WebSocket ['portal.v1', ticket]
+    WS-->>C: aceptado (Origin y ticket válidos)
+    MQ->>W: entrega lead.atender
+    W->>DB: ¿ya procesada? (tareas_procesadas)
+    W->>O: embedding del mensaje (bge-m3)
+    W->>DB: buscar_conocimiento + parecidas
+    W->>O: chat con salida estructurada (qwen2.5:7b)
+    O-->>W: {accion, mensaje}
+    W->>DB: ejecuta la acción y guarda la respuesta
+    W->>MQ: evento conversacion.actualizada {ids}
+    W-->>MQ: ack
+    MQ->>WS: evento
+    WS-->>C: {tipo, datos} sin destinatarios
+    C->>N: router.refresh()
+    N->>DB: lee la conversación con su sesión (RLS)
+    N-->>C: chat con la respuesta
+</script>
+<script type="text/plain" id="src-secuencia2">
+sequenceDiagram
+    autonumber
+    actor V as Vendedor
+    actor P as Visitante
+    participant N as Next
+    participant DB as Postgres (RLS)
+    participant R2 as Cloudflare R2
+    V->>N: subirImagen (archivo)
+    N->>DB: ¿la propiedad es suya? (vendedor_id)
+    N->>N: sharp → WebP sin EXIF ni GPS
+    N->>R2: PutObject (credenciales del servidor)
+    N->>DB: inserta imagenes_propiedad (RLS)
+    alt la fila no entra
+        N->>R2: DeleteObjects (sin huérfanos)
+    end
+    P->>N: GET /imagen/{id}
+    N->>DB: ¿fila de una propiedad publicada?
+    N->>R2: HeadObject + firma GET de 600 s
+    N-->>P: 307 a la URL firmada
+    P->>R2: GET firmado
+</script>
+<script type="text/plain" id="src-colas">
+flowchart LR
+    pub["Publicador"] --> ex["portal.tareas<br/>(direct)"]
+    ex --> q["portal.&lt;tarea&gt;"]
+    q --> w{"Worker"}
+    w -- "ok" --> ack["ack + tareas_procesadas"]
+    w -- "duplicada" --> ack2["ack sin repetir"]
+    w -- "falla, intento &lt; 4" --> rx["portal.reintentos"]
+    rx --> rq["portal.&lt;tarea&gt;.reintento<br/>espera 5 s / 30 s / 2 min"]
+    rq -- "al vencer" --> ex
+    w -- "contrato inválido o<br/>4 intentos" --> dlx["portal.muertos<br/>con el motivo"]
+</script>
+<script type="text/plain" id="src-indexado">
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 40}}}%%
+flowchart TB
+    ed["Vendedor edita,<br/>publica o pausa"] -. "propiedad.indexar" .-> mq{{"RabbitMQ"}}
+    mq -.-> w["Worker"]
+    w --> h{"¿publicada y<br/>texto cambió?"}
+    h -- "no publicada" --> del["borra el embedding"]
+    h -- "misma huella" --> nada["no hace nada"]
+    h -- "sí" --> emb["Ollama bge-m3"] --> up[("propiedades_embeddings")]
+    q["Buscador: texto libre"] --> e2["Ollama bge-m3"]
+    e2 --> f["buscar_propiedades_semanticas<br/>solo publicadas"]
+    up --> f
+    f --> filtros["unión con la búsqueda<br/>por palabras, filtros y orden"]
+    q -. "Ollama caído" .-> ilike["búsqueda por palabras"]
+</script>
+<script type="text/plain" id="src-despliegue">
+%%{init: {"flowchart": {"rankSpacing": 55, "nodeSpacing": 30}}}%%
+flowchart LR
+    subgraph docker["Docker Desktop (WSL2) en Windows 11 · npm run portal:arriba · todo en 127.0.0.1"]
+        direction LR
+        web["web · nginx<br/>:3000 → app"]
+        next["app · next start"]
+        wk["workers"]
+        pg2["programador"]
+        wsp["tiempo-real<br/>:56380"]
+        idx["ia-modelos +<br/>ia-indexar (una vez)"]
+        gw["gateway nginx<br/>:56321"]
+        mq["RabbitMQ 4.2<br/>:56372 AMQP<br/>:56373 consola"]
+        ol["Ollama :56334<br/>volumen datos-ollama"]
+        auth["GoTrue"]
+        rest["PostgREST"]
+        mp["Mailpit<br/>:56324 web<br/>:56325 SMTP"]
+        mig["migrador<br/>(una vez)"]
+        db[("Postgres 17<br/>+ pgvector :56322<br/>volumen datos-db")]
+    end
+    gpu[["GPU NVIDIA<br/>RTX 5050 · 8 GB"]]
+    nube[("Cloudflare R2")]
+    web --> next
+    next --> gw & mq & ol
+    wk --> gw & mq & ol & mp
+    pg2 --> mq
+    wsp --> mq
+    idx --> ol & gw
+    gw --> auth & rest
+    auth & rest --> db
+    mig --> db
+    auth --> mp
+    ol --- gpu
+    next -- HTTPS --> nube
+</script>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    securityLevel: 'strict',
+    fontFamily: 'Karla, sans-serif',
+    themeVariables: {
+      fontFamily: 'Karla, sans-serif', fontSize: '15px',
+      primaryColor: '#E6F1EF', primaryBorderColor: '#0B6B5F', primaryTextColor: '#1F2A28',
+      secondaryColor: '#FBF1E4', tertiaryColor: '#FBF8F3', lineColor: '#5B6764',
+      clusterBkg: '#FBF8F3', clusterBorder: '#C9BFAE', edgeLabelBackground: '#FFFFFF',
+      actorBkg: '#E6F1EF', actorBorder: '#0B6B5F', signalColor: '#1F2A28', noteBkgColor: '#FBF1E4',
+    },
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+    sequence: { useMaxWidth: true, mirrorActors: false, actorFontWeight: 700 },
+    er: { useMaxWidth: true },
+  });
+  (async () => {
+    await document.fonts.ready;
+    const errores = [];
+    for (const div of document.querySelectorAll('[data-diagrama]')) {
+      const id = div.dataset.diagrama;
+      try {
+        const { svg } = await mermaid.render('svg-' + id, document.getElementById('src-' + id).textContent.trim());
+        div.innerHTML = svg;
+      } catch (e) {
+        errores.push(id + ': ' + (e && e.message ? e.message : e));
+        div.textContent = 'Error en el diagrama ' + id;
+      }
+    }
+    window.__errores = errores;
+    window.__listo = true;
+  })();
+</script>
+</body>
+</html>

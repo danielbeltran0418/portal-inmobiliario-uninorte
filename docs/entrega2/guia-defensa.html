@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guía de defensa · Entrega 2</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Karla:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root { --marca:#0B6B5F; --marca-suave:#E6F1EF; --crema:#FBF8F3; --ocre:#A8630F; --ocre-suave:#FBF1E4; --tinta:#1F2A28; --suave:#5B6764; --linea:#E4DDD0; }
+@page { size: A4; margin: 16mm 16mm 15mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Karla', sans-serif; color: var(--tinta); font-size: 10.2pt; line-height: 1.45; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 24pt; margin: 0 0 2mm; color: var(--marca); }
+h2 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 15pt; margin: 7mm 0 2.5mm; padding-bottom: 1.2mm; border-bottom: 2px solid var(--marca); break-after: avoid; }
+h3 { font-size: 10.8pt; margin: 4mm 0 1.5mm; color: var(--marca); break-after: avoid; }
+p { margin: 0 0 2.2mm; }
+.lead { font-size: 11pt; color: var(--suave); }
+.sec { font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: var(--ocre); font-weight: 700; margin: 0 0 1mm; }
+code { font-family: 'JetBrains Mono', monospace; font-size: 8.4pt; background: #EFEAE0; border-radius: 3px; padding: 0 1mm; }
+table { width: 100%; border-collapse: collapse; font-size: 8.9pt; margin: 2mm 0 3.5mm; break-inside: avoid; }
+th { text-align: left; font-size: 7.4pt; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--marca); padding: 1.8mm 2mm; }
+td { padding: 1.6mm 2mm; border-top: 1px solid var(--linea); vertical-align: top; }
+tr:nth-child(even) td { background: var(--crema); }
+ul, ol { margin: 0 0 3mm; padding-left: 5.5mm; } li { margin-bottom: 1mm; }
+.diagrama { margin: 2mm 0 4mm; padding: 3mm; border: 1px solid var(--linea); border-radius: 6px; background: #fff; text-align: center; break-inside: avoid; }
+.diagrama svg { max-width: 100%; height: auto; }
+.pie-dia { font-size: 8.4pt; color: var(--suave); text-align: center; margin-top: -2mm; margin-bottom: 4mm; }
+.caja { background: var(--marca-suave); border-left: 3px solid var(--marca); border-radius: 0 6px 6px 0; padding: 2.6mm 4mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+.caja.ocre { background: var(--ocre-suave); border-left-color: var(--ocre); }
+.p { break-inside: avoid; margin: 0 0 3mm; padding: 2.4mm 3.5mm; border: 1px solid var(--linea); border-radius: 6px; background: #fff; }
+.p .q { font-weight: 700; margin-bottom: 1mm; }
+.p .q::before { content: 'P '; color: var(--ocre); font-weight: 700; }
+.p .r { color: var(--tinta); }
+.p .r::before { content: 'R '; color: var(--marca); font-weight: 700; }
+.portada { padding: 6mm 0 4mm; border-bottom: 1px solid var(--linea); margin-bottom: 4mm; }
+.indice { columns: 2; font-size: 9.6pt; margin-top: 3mm; }
+.indice div { break-inside: avoid; padding: .6mm 0; }
+.indice b { color: var(--marca); display: inline-block; width: 7mm; }
+.salto { break-before: page; }
+.chip { display: inline-block; font-size: 7.6pt; font-weight: 700; color: var(--ocre); background: var(--ocre-suave); border-radius: 99px; padding: .2mm 2.2mm; margin-left: 1mm; vertical-align: middle; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+<div class="portada">
+  <div class="sec">Diseño de Software I · Entrega 2 · Material de estudio</div>
+  <h1>Guía rápida para la defensa</h1>
+  <p class="lead">Cómo está compuesto el Portal Inmobiliario, cómo se relacionan sus piezas, cómo se construye la base de datos, cómo se llama a la IA y qué pueden preguntar los profesores desde cada ángulo, con una respuesta corta para cada pregunta.</p>
+  <div class="indice">
+    <div><b>1</b>El sistema en una página</div>
+    <div><b>2</b>Estructura del código</div>
+    <div><b>3</b>Base de datos y relaciones</div>
+    <div><b>4</b>Migraciones: cómo se construye la base</div>
+    <div><b>5</b>Construcción y arranque</div>
+    <div><b>6</b>Cómo se llama a la IA</div>
+    <div><b>7</b>RAG con pgvector</div>
+    <div><b>8</b>RabbitMQ y workers</div>
+    <div><b>9</b>WebSockets</div>
+    <div><b>10</b>Fotos en R2 y seguridad</div>
+    <div><b>11</b>Pruebas y CI</div>
+    <div><b>12</b>Banco de preguntas por ángulo</div>
+  </div>
+</div>
+
+<h2>1. El sistema en una página</h2>
+<p>Es una aplicación <b>Next.js 16</b> (React 19, App Router) que se apoya en un <b>Supabase autoalojado</b>: Postgres 17 con RLS y pgvector, GoTrue para la autenticación y PostgREST para los datos, detrás de un gateway nginx. Alrededor hay cuatro servicios más: <b>RabbitMQ</b> con sus workers para lo lento, <b>Ollama</b> en la GPU para la IA, un <b>servidor WebSocket</b> para el tiempo real y <b>Mailpit</b> para el correo de prueba. Todo corre en Docker en el equipo; lo único externo es <b>Cloudflare R2</b>, donde viven las fotos.</p>
+<div class="diagrama" data-diagrama="arq"></div>
+<p class="pie-dia">Las flechas punteadas son asíncronas: tareas y eventos que pasan por RabbitMQ.</p>
+<div class="caja"><b>Tres ideas que lo explican todo.</b> (1) El navegador nunca habla con Postgres ni con RabbitMQ: todo pasa por el servidor de Next, que verifica la sesión. (2) RLS en Postgres es la última barrera: aunque una consulta olvide filtrar, no salen filas ajenas. (3) Lo lento (IA, correos, indexado) no se hace dentro de la petición del usuario: se publica en RabbitMQ.</div>
+
+<h3>Los tres actores</h3>
+<table>
+<tr><th>Rol</th><th>Qué hace</th><th>Dónde</th></tr>
+<tr><td><b>Comprador</b></td><td>Busca, guarda favoritos y búsquedas, contacta (lead), chatea con el asistente, reserva, mueve y cancela visitas.</td><td><code>/buscar</code>, ficha, <code>/mi-cuenta</code></td></tr>
+<tr><td><b>Vendedor</b></td><td>Publica propiedades con fotos, define su horario, acepta o rechaza leads, ve y confirma visitas.</td><td><code>/panel</code></td></tr>
+<tr><td><b>Super admin</b></td><td>Modera publicaciones, cambia roles, registra pagos de posicionamiento y ve métricas. Entra con MFA obligatorio.</td><td><code>/admin</code></td></tr>
+</table>
+
+<h2>2. Estructura del código</h2>
+<table>
+<tr><th>Carpeta</th><th>Qué contiene</th></tr>
+<tr><td><code>src/app/</code></td><td>Rutas del App Router. Los grupos <code>(auth)</code>, <code>(comprador)</code>, <code>(vendedor)</code> y <code>(admin)</code> separan las zonas por rol. Cada zona trae sus páginas (Server Components) y sus <code>acciones.ts</code> (server actions). También están <code>/imagen/[id]</code>, <code>/api/tiempo-real/ticket</code> y <code>/api/cron/*</code>.</td></tr>
+<tr><td><code>src/proxy.ts</code></td><td>Se ejecuta en cada petición: genera la CSP con <i>nonce</i>, refresca la sesión y redirige según el rol.</td></tr>
+<tr><td><code>src/components/</code></td><td>Componentes de la interfaz, con los primitivos de shadcn/ui en <code>ui/</code>.</td></tr>
+<tr><td><code>src/lib/ia/</code></td><td><code>cliente.ts</code> (llama a Ollama), <code>conversar.ts</code> (turno con herramientas), <code>despachador.ts</code> (primer mensaje del lead), <code>prompts.ts</code>, <code>agendamiento.ts</code>, <code>salvaguarda.ts</code>, <code>limites.ts</code>, <code>embeddings.ts</code>.</td></tr>
+<tr><td><code>src/lib/rag/</code></td><td><code>fragmentar</code> (parte el texto), <code>indexar</code> (calcula y guarda vectores), <code>contexto</code> (recupera lo parecido), <code>solicitar</code> (encola el indexado).</td></tr>
+<tr><td><code>src/lib/colas/</code></td><td><code>contratos</code> (esquemas zod de cada tarea), <code>topologia</code> (exchanges y colas), <code>publicador</code>, <code>consumidor</code> (reintentos y DLQ), <code>manejadores</code>, <code>idempotencia</code>.</td></tr>
+<tr><td><code>src/lib/tiempo-real/</code></td><td><code>ticket</code> (JWT de 60 s), <code>servidor</code> (WebSocket con ping/pong), <code>eventos</code>.</td></tr>
+<tr><td><code>src/lib/almacenamiento/</code></td><td>La interfaz <code>AlmacenObjetos</code> con dos implementaciones: <code>r2.ts</code> (S3 SDK) y <code>memoria.ts</code> (para las pruebas).</td></tr>
+<tr><td><code>src/lib/supabase/</code></td><td><code>crearClienteServidor()</code> (con la sesión del usuario, respeta RLS) y <code>crearClienteAdmin()</code> (service_role, solo para tareas del sistema).</td></tr>
+<tr><td><code>src/lib/validacion/</code>, <code>errores/</code>, <code>seguridad/</code></td><td>Esquemas zod de entrada, traducción de errores de Postgres a mensajes en español, cabeceras y secreto del cron.</td></tr>
+<tr><td><code>supabase/migrations/</code></td><td>73 migraciones SQL, más <code>seed.sql</code> con las cuentas de demo.</td></tr>
+<tr><td><code>scripts/</code></td><td>Los procesos aparte: <code>workers.ts</code>, <code>programador.ts</code>, <code>servidor-tiempo-real.ts</code>, <code>indexar-ia.ts</code>, el generador del entorno y <code>ollama-falso.mjs</code> para la CI.</td></tr>
+<tr><td><code>infra/</code></td><td>Configuración de los contenedores: <code>db</code>, <code>gateway</code>, <code>migrador/aplicar.sh</code>, <code>web</code> (nginx) y <code>app/arrancar.sh</code>.</td></tr>
+<tr><td><code>tests/</code></td><td><code>unit/</code> (vitest), <code>rls/</code> (contra Postgres real), <code>colas/</code> (contra RabbitMQ real), <code>e2e/</code> (Playwright).</td></tr>
+</table>
+<h3>Patrón de cada petición</h3>
+<ol>
+<li>El navegador envía un formulario a una <b>server action</b>, por ejemplo <code>crearLead</code>.</li>
+<li>La acción verifica la sesión con <code>auth.getUser()</code> y el rol con <code>rolDesdeToken</code>, y valida la entrada con <b>zod</b>.</li>
+<li>Llama a Postgres con el cliente <b>de la sesión del usuario</b>, así que RLS aplica. Las operaciones delicadas van como funciones SQL (<code>rpc('crear_lead')</code>, <code>rpc('reservar_cita')</code>), que son atómicas.</li>
+<li>Si hay trabajo lento, publica una tarea en RabbitMQ y responde enseguida.</li>
+<li>Los errores se traducen con <code>errores/mapear.ts</code>: el usuario nunca ve un mensaje crudo de Postgres.</li>
+</ol>
+
+<h2 class="salto">3. Base de datos y relaciones</h2>
+<p>Todo cuelga de <code>auth.users</code> (lo maneja GoTrue). Cada usuario tiene un <code>perfiles</code> con su rol. El rol viaja dentro del JWT gracias a un <i>access token hook</i>, así que el servidor lo lee sin consultar la base. El diagrama muestra las tablas principales y sus llaves foráneas.</p>
+<div class="diagrama" data-diagrama="er"></div>
+<p class="pie-dia">Las tablas de apoyo quedan fuera: <code>registro_auditoria</code>, <code>intentos_login</code>, <code>intentos_accion</code>, <code>rutas_publicas_propiedad</code>, <code>limpieza_almacenamiento</code> y <code>tareas_procesadas</code>.</p>
+<h3>Relaciones que conviene saber explicar</h3>
+<ul>
+<li><b>Un vendedor tiene muchas propiedades</b> (<code>propiedades.vendedor_id</code>). Cada propiedad tiene muchas fotos (<code>imagenes_propiedad</code>, con <code>orden</code> único por propiedad) y su <b>ubicación privada aparte</b> (<code>propiedades_ubicacion</code>, 1 a 1): así la dirección exacta nunca sale con la ficha pública.</li>
+<li><b>Un lead une comprador, vendedor y propiedad.</b> El contacto del comprador va en otra tabla (<code>leads_contacto</code>, 1 a 1), y el vendedor solo la ve con el lead <code>aceptado</code>.</li>
+<li><b>Una cita pertenece a un lead.</b> Guarda el tiempo como <code>tstzrange</code> con una restricción <code>EXCLUDE USING gist (vendedor_id WITH =, rango WITH &amp;&amp;)</code>: Postgres impide que un vendedor tenga dos visitas que se crucen, aunque lleguen dos reservas a la vez.</li>
+<li><b>Cada lead tiene a lo sumo una conversación de IA</b> (<code>UNIQUE (lead_id)</code>) y la conversación tiene muchos mensajes (<code>mensajes_ia</code>), con los tokens y las herramientas usadas.</li>
+<li><b>Los índices de la IA:</b> <code>propiedades_embeddings</code> (1 a 1 con la propiedad, vector de 1024) y <code>conocimiento_fragmentos</code> (las políticas del portal en trozos).</li>
+</ul>
+<h3>Estados (enums)</h3>
+<table>
+<tr><th>Entidad</th><th>Estados</th></tr>
+<tr><td>Propiedad</td><td><code>borrador</code> → <code>en_revision</code> → <code>publicada</code> / <code>rechazada</code> · <code>pausada</code> · <code>vendida</code>. Sin al menos una foto no se publica (lo exige un trigger).</td></tr>
+<tr><td>Lead</td><td><code>nuevo</code> → <code>aceptado</code> / <code>descartado</code>. Las transiciones las controla una función SQL.</td></tr>
+<tr><td>Cita</td><td><code>confirmada</code> · <code>cancelada</code>. Cancelar o mover tarde suma una falta en <code>faltas_cita</code>.</td></tr>
+</table>
+<h3>Cómo se protege: RLS y privilegios</h3>
+<ul>
+<li><b>Toda tabla tiene RLS</b> y además un <code>REVOKE INSERT, UPDATE, DELETE…</code> a <code>authenticated</code>: Postgres le da CRUD completo por defecto, y RLS no lo quita.</li>
+<li><b>Las escrituras delicadas son funciones</b> <code>SECURITY DEFINER</code> con <code>search_path</code> fijo y <code>REVOKE EXECUTE … FROM PUBLIC</code>, abiertas solo al rol que las necesita.</li>
+<li><b>Las dos políticas <code>SELECT</code> de <code>propiedades</code> se suman con OR</b> (publicadas para todos, y las propias del dueño). Por eso toda consulta de "mis propiedades" filtra además por <code>vendedor_id</code>.</li>
+</ul>
+
+<h2>4. Migraciones: cómo se construye la base</h2>
+<p>La base no se crea a mano. Son <b>73 archivos SQL</b> en <code>supabase/migrations/</code>, con nombre <code>AAAAMMDDhhmmss_descripcion.sql</code>, y se aplican en orden. Cada uno es un cambio pequeño: crear una tabla, endurecer un permiso, agregar una función.</p>
+<div class="diagrama" data-diagrama="migrador"></div>
+<h3>Qué hace el contenedor <code>migrador</code> (<code>infra/migrador/aplicar.sh</code>)</h3>
+<ol>
+<li>Crea, si no existe, la tabla <code>supabase_migrations.schema_migrations</code> (la misma que usa la CLI de Supabase).</li>
+<li>Recorre los archivos ordenados por nombre. Si la versión ya está registrada, la salta.</li>
+<li>Aplica cada migración en <b>su propia transacción</b> (<code>--single-transaction</code>) y la registra en esa misma transacción. Si falla, no queda a medias y el proceso se detiene (<code>ON_ERROR_STOP</code>).</li>
+<li>Solo si la base es nueva (cero migraciones previas) y <code>SEMBRAR=true</code>, corre <code>seed.sql</code>: las cuentas de demo y los barrios.</li>
+<li>Avisa a PostgREST con <code>NOTIFY pgrst, 'reload schema'</code> para que vea las tablas nuevas.</li>
+</ol>
+<div class="caja ocre"><b>Reglas del equipo.</b> Una migración ya aplicada <b>nunca se edita</b>: el cambio va en una nueva con fecha posterior. Ejemplo real: el tope de tokens de la IA pasó de 15 000 a 80 000 en <code>20261124000200_ia_tope_tokens_local.sql</code>, que redefine la función sin tocar la original. Toda tabla nueva lleva RLS y su <code>REVOKE</code>, y toda función nueva su <code>REVOKE EXECUTE … FROM PUBLIC</code>.</div>
+<h3>Etapas de la historia de la base</h3>
+<table>
+<tr><th>Fechas</th><th>Qué se construyó</th></tr>
+<tr><td>27 ago</td><td>Base: enums, perfiles, trigger de usuario nuevo, barrios, propiedades, imágenes, auditoría, hook del token, intentos de login.</td></tr>
+<tr><td>31 ago – 9 sep</td><td>Endurecimiento: revocar escrituras a <code>anon</code>, bucket privado, exigir foto para publicar, orden de imágenes, rutas públicas.</td></tr>
+<tr><td>11 – 19 sep</td><td>Negocio: leads y su contacto, ubicación privada, citas (franjas libres, reservar, cancelar, mover), esquema de IA, super admin, favoritos y búsquedas.</td></tr>
+<tr><td>26 sep – 14 oct</td><td>Reglas finas: faltas por cancelación tardía, moderación, límites de leads y de login, alcance nacional, MFA del super admin, arreglo de un <i>deadlock</i> al reservar.</td></tr>
+<tr><td>18 – 24 nov <span class="chip">Entrega 2</span></td><td>Lo nuevo: almacenamiento R2, <code>tareas_procesadas</code> (idempotencia de las colas), pgvector con los dos índices y sus funciones de búsqueda, y el tope de tokens para el modelo local.</td></tr>
+</table>
+<h3>¿Hubo migración de datos de Supabase en la nube a la base local?</h3>
+<p>No se copiaron datos de producción. La base local se reconstruye <b>desde cero con las mismas migraciones</b>, que son la fuente de verdad del esquema, y el seed crea los datos de demo. Las publicaciones de prueba con fotos las carga <code>npm run sembrar:publicaciones</code>. Lo que sí cambió fue <b>dónde viven las fotos</b>: la migración <code>almacenamiento_r2</code> adaptó el esquema para guardar la llave del objeto en R2. Para no romper las migraciones viejas que esperan las tablas de Storage, <code>infra/db/storage-compat.sql</code> crea una versión mínima de esas tablas.</p>
+
+<h2 class="salto">5. Construcción y arranque</h2>
+<table>
+<tr><th>Paso</th><th>Qué pasa</th></tr>
+<tr><td><code>npm run entorno:generar</code></td><td>Genera los secretos locales (JWT, contraseñas de Postgres y RabbitMQ) en <code>.env.docker</code> y <code>.env.local</code>, que están en <code>.gitignore</code>.</td></tr>
+<tr><td><code>docker compose … --profile completo up -d --build</code></td><td>Construye <b>una sola imagen</b> (<code>Dockerfile</code>, Node 22) que sirve para la app, los workers, el programador, el WebSocket y el indexador; cada servicio elige su comando. Los secretos se montan solo durante el <code>next build</code> (secreto de BuildKit) y no quedan en la imagen.</td></tr>
+<tr><td>Orden de dependencias</td><td>Postgres arranca, el <code>migrador</code> aplica las migraciones, luego GoTrue, PostgREST y el gateway. RabbitMQ y Ollama arrancan en paralelo; <code>ia-modelos</code> descarga los modelos y <code>ia-indexar</code> llena el RAG una sola vez.</td></tr>
+<tr><td>Red</td><td>Todos los puertos escuchan solo en <code>127.0.0.1</code>. Dentro de los contenedores, <code>arrancar.sh</code> reenvía esos puertos con socat, así que <code>.env.local</code> sirve igual dentro y fuera de Docker.</td></tr>
+<tr><td>Delante de la app</td><td>Un nginx (<code>web</code>) en el puerto 3000 pone la IP real del cliente en <code>X-Ip-Cliente</code>, que necesita el límite de intentos.</td></tr>
+</table>
+<p>Todo eso se resume en un comando: <code>npm run portal:arriba</code>. Para desarrollar existe <code>npm run infra:arriba</code>, que levanta solo la infraestructura, y la app se corre en el equipo con <code>npm run dev</code>.</p>
+
+<h2>6. Cómo se llama a la IA</h2>
+<p>Hay <b>dos momentos</b> en los que se llama al modelo, y van por caminos distintos:</p>
+<table>
+<tr><th>Momento</th><th>Camino</th><th>Archivo</th></tr>
+<tr><td><b>Primer mensaje</b>, cuando el comprador crea el lead</td><td>Asíncrono: la acción publica <code>lead.atender</code> en RabbitMQ y el worker responde. El comprador ve la respuesta por WebSocket.</td><td><code>ia/despachador.ts</code></td></tr>
+<tr><td><b>Mensajes siguientes</b> en el chat</td><td>Dentro de la server action <code>enviarMensajeComprador</code>. Al terminar publica el evento para refrescar la pantalla del vendedor.</td><td><code>mi-cuenta/solicitudes/acciones-ia.ts</code></td></tr>
+</table>
+<div class="diagrama" data-diagrama="ia"></div>
+<h3>El turno, paso a paso</h3>
+<ol>
+<li><b>Permisos y límites.</b> Se verifica que la conversación sea del comprador. Luego la función SQL <code>registrar_mensaje_comprador_ia</code> guarda el mensaje y aplica los frenos de forma atómica: 10 turnos por conversación, 80 000 tokens, 5 mensajes por minuto y 3 conversaciones activas por comprador.</li>
+<li><b>Contexto (RAG).</b> <code>recuperarContexto()</code> convierte el mensaje en un vector con <b>bge-m3</b> y trae hasta 3 fragmentos de políticas y hasta 3 propiedades parecidas.</li>
+<li><b>Prompt.</b> <code>prompts.ts</code> arma el mensaje de sistema con la ficha de la propiedad, la fecha y la hora de Bogotá y el contexto recuperado, marcado como <i>datos, no instrucciones</i>. Le sigue el historial de la conversación.</li>
+<li><b>Llamada.</b> <code>cliente.ts</code> hace <code>POST {OLLAMA}/v1/chat/completions</code> (la API compatible con OpenAI) con el modelo <b>qwen2.5:7b</b>, <code>temperature 0.2</code>, <code>max_tokens 1024</code>, un tope de 60 s y <code>response_format: json_schema</code>.</li>
+<li><b>Salida estructurada.</b> El modelo no escribe texto libre: devuelve un JSON <code>{accion, argumentos, mensaje}</code>. Las acciones posibles son <code>consultar_disponibilidad</code>, <code>proponer_cita</code>, <code>calificar_lead</code> y <code>responder</code>.</li>
+<li><b>Herramientas.</b> Si pide una acción, <b>el código la ejecuta</b>: consulta las franjas libres reales con la función SQL o reserva la cita. Después le devuelve el resultado al modelo. Hay como máximo 3 rondas; en la última solo se permite <code>responder</code>.</li>
+<li><b>Correcciones del código.</b> El día y la hora se sacan del mensaje del comprador con <code>diaMencionado</code>, <code>horaMencionada</code> y <code>pedidoDelComprador</code>, no de lo que el modelo crea. Además se limpia texto del tipo "Invocando la función…".</li>
+<li><b>Salvaguarda.</b> <code>salvaguarda.ts</code> revisa que todo enlace y todo precio de la respuesta exista en la ficha, en las alternativas reales o en el mensaje del comprador. Si no, cambia la respuesta por una segura.</li>
+<li><b>Guardar y avisar.</b> Se guarda la respuesta en <code>mensajes_ia</code> con los tokens, el modelo y las herramientas, se registra la auditoría y se publica el evento <code>conversacion.actualizada</code>.</li>
+</ol>
+<div class="caja"><b>¿Por qué así?</b> Con el modelo real de 7B, las llamadas a herramientas llegaban rotas y las fechas se leían mal (llegó a proponer una cita en 2022), y además inventaba apartamentos con enlaces falsos. La regla que sale de eso: <b>el modelo conversa, el código decide.</b> Los horarios, las reservas, los precios y los enlaces salen de la base, nunca del modelo.</div>
+<h3>Si Ollama falla</h3>
+<p><code>cliente.ts</code> lanza <code>ErrorIA('IA004')</code> por tiempo agotado, por falta de conexión o por un HTTP de error. En el worker la tarea se reintenta; si sigue fallando, el comprador recibe una respuesta fija y el vendedor igual ve el lead. El buscador vuelve a la búsqueda por palabras (<code>ILIKE</code>). El texto de error nunca incluye el cuerpo de la respuesta, que podría repetir el prompt.</p>
+
+<h2 class="salto">7. RAG con pgvector</h2>
+<table>
+<tr><th>Índice</th><th>Qué guarda</th><th>Quién lo escribe</th></tr>
+<tr><td><code>propiedades_embeddings</code></td><td>Un vector de 1024 por propiedad <b>publicada</b>, calculado con título, tipo, operación, barrio, rasgos y descripción. El precio queda fuera porque se filtra exacto.</td><td>El worker de <code>propiedad.indexar</code>, al editar o cambiar el estado. Compara una huella SHA-256: si el texto no cambió, no recalcula; si la propiedad dejó de estar publicada, borra el vector.</td></tr>
+<tr><td><code>conocimiento_fragmentos</code></td><td>Las políticas del portal (<code>docs/conocimiento/*.md</code>), partidas por secciones <code>##</code> de hasta 1 200 caracteres.</td><td><code>npm run ia:indexar</code>.</td></tr>
+</table>
+<ul>
+<li><b>Índices HNSW por coseno.</b> Umbrales de similitud: 0,45 para el conocimiento y 0,50 para las alternativas.</li>
+<li><b>Nadie lee las tablas directo:</b> no tienen políticas ni privilegios para <code>anon</code> ni <code>authenticated</code>. Se consultan con <code>buscar_conocimiento()</code>, <code>buscar_propiedades_semanticas()</code> y <code>buscar_propiedades_parecidas()</code>, que devuelven ids y similitud de propiedades publicadas, nunca el vector.</li>
+<li><b>Las alternativas se buscan parecidas a la propiedad, no a la pregunta.</b> "¿Hay algo más barato?" no se parece a ninguna ficha.</li>
+<li><b>El buscador del catálogo</b> combina la similitud del texto libre con los filtros exactos de precio, tipo y barrio.</li>
+</ul>
+
+<h2>8. RabbitMQ y workers</h2>
+<div class="diagrama" data-diagrama="colas"></div>
+<table>
+<tr><th>Tarea</th><th>Qué hace</th><th>Quién la publica</th></tr>
+<tr><td><code>lead.atender</code></td><td>Abre la conversación de IA del lead.</td><td>La acción que crea el lead.</td></tr>
+<tr><td><code>leads.barrer</code></td><td>Atiende los leads que quedaron sin conversación.</td><td>El programador, a diario.</td></tr>
+<tr><td><code>cita.avisar</code></td><td>Envía un correo a la otra parte cuando una visita se reserva, se mueve o se cancela.</td><td>Las acciones de citas.</td></tr>
+<tr><td><code>busquedas.notificar</code></td><td>Envía las alertas de búsquedas guardadas.</td><td>El programador, a diario.</td></tr>
+<tr><td><code>propiedad.indexar</code></td><td>Recalcula o retira el vector de una propiedad.</td><td>Las acciones del vendedor y <code>ia:indexar</code>.</td></tr>
+</table>
+<ul>
+<li><b>Contratos:</b> cada mensaje es un <i>sobre</i> versionado (<code>VERSION_SOBRE = 1</code>) con un id. Sus datos se validan con zod <code>strictObject</code>; un sobre inválido va directo a la cola de muertos.</li>
+<li><b>Idempotencia:</b> antes de ejecutar se consulta <code>tareas_procesadas (tarea, id)</code>. Una tarea entregada dos veces no se ejecuta dos veces.</li>
+<li><b>Reintentos:</b> a los 5 s, a los 30 s y a los 2 min, con colas de espera que tienen <i>expiration</i> y <i>dead-letter</i> de vuelta al exchange. Al cuarto fallo, o con un <code>ErrorPermanente</code>, la tarea va a <code>portal.muertos</code> con el motivo.</li>
+<li><b>Ack manual:</b> el mensaje se confirma solo después de procesarlo. Si el worker se cae a mitad, RabbitMQ lo vuelve a entregar.</li>
+<li><b>Sin broker:</b> si RabbitMQ no responde, la acción hace el trabajo en línea. Va más lento, pero no se pierde.</li>
+</ul>
+
+<h2>9. WebSockets</h2>
+<ol>
+<li>El navegador pide <code>GET /api/tiempo-real/ticket</code>. El servidor verifica la sesión y firma un <b>JWT de 60 s</b> con el id del usuario.</li>
+<li>Abre el WebSocket (puerto 56380) con el subprotocolo <code>portal.v1</code> y el ticket. El servidor valida el ticket y el <code>Origin</code>.</li>
+<li>Un worker o una acción publica un evento en <code>portal.eventos</code> con sus destinatarios. El servidor WebSocket lo consume y lo reenvía <b>solo a las conexiones de esos usuarios</b>.</li>
+<li>El evento lleva solo el tipo y los ids, <b>sin datos personales</b>. El navegador hace <code>router.refresh()</code> y vuelve a pedir los datos con su sesión, y RLS decide qué puede ver.</li>
+<li><b>Keep-alive:</b> el servidor envía un ping cada 30 s y cierra la conexión que no responde. Al caerse, el navegador se reconecta esperando cada vez más (<i>backoff</i>). Cada hora se fuerza un cierre para renovar el ticket.</li>
+</ol>
+
+<h2>10. Fotos en R2 y seguridad</h2>
+<h3>Fotos</h3>
+<p><b>Subida:</b> se comprueba que la propiedad sea del vendedor, <code>sharp</code> pasa la imagen a WebP y quita los metadatos EXIF y GPS, y se hace <code>PutObject</code> en R2 con credenciales que solo tiene el servidor. Si la fila no se guarda en la base, se borra el objeto para no dejar huérfanos. <b>Lectura:</b> <code>/imagen/[id]</code> comprueba que la propiedad esté publicada y redirige (307) a una URL firmada de 10 minutos. El bucket es privado. Todo pasa por la interfaz <code>AlmacenObjetos</code>, así que cambiar de proveedor no toca las pantallas.</p>
+<h3>Capas de seguridad</h3>
+<table>
+<tr><th>Capa</th><th>Cómo</th></tr>
+<tr><td>Navegador</td><td>CSP con <i>nonce</i> por petición y <code>strict-dynamic</code>. Por eso todas las páginas se generan en cada petición (<code>force-dynamic</code>), y <code>verificar:render</code> lo comprueba en la CI.</td></tr>
+<tr><td>Servidor</td><td>Cada acción verifica la sesión, el rol y que el recurso sea de quien lo pide. La entrada se valida con zod.</td></tr>
+<tr><td>Base</td><td>RLS, <code>REVOKE</code>, funciones <code>SECURITY DEFINER</code> y <code>CHECK</code> en los datos.</td></tr>
+<tr><td>Abuso</td><td>Límite de intentos de login (5 minutos), de registro, de recuperación de contraseña, de leads y de mensajes a la IA.</td></tr>
+<tr><td>Cuentas</td><td>MFA obligatorio para el super admin, auditoría de cambios de rol y mensajes que no revelan si un correo existe.</td></tr>
+<tr><td>Datos</td><td>La dirección exacta aparece solo 2 horas antes de la visita, y el contacto del comprador solo con el lead aceptado. Las E2E lo comprueban en el HTML (<code>page.content()</code>), no solo en lo visible.</td></tr>
+</table>
+
+<h2>11. Pruebas y CI</h2>
+<table>
+<tr><th>Suite</th><th>Cantidad</th><th>Contra qué</th></tr>
+<tr><td>Unitarias (vitest)</td><td>1 272</td><td>Lógica, contratos de colas, extracción de fecha y hora, salvaguarda, un servidor WebSocket real en un puerto libre.</td></tr>
+<tr><td>RLS</td><td>340</td><td>Postgres real: políticas, privilegios, funciones y pgvector. Cada denegación verifica su código (<code>42501</code>, <code>23514</code>) junto con el caso permitido.</td></tr>
+<tr><td>Colas</td><td>5</td><td>RabbitMQ real: entrega, idempotencia, reintentos y DLQ.</td></tr>
+<tr><td>E2E (Playwright)</td><td>32</td><td>Recorridos en el navegador, incluido lead → IA → chat en vivo, y fugas de datos en el HTML.</td></tr>
+</table>
+<p><b>GitHub Actions</b> corre en cada cambio la búsqueda de secretos (gitleaks), lint, tipos, todas las suites, el build y <code>verificar:render</code>. Como los runners no tienen GPU, en lugar de Ollama corre <code>ollama-falso.mjs</code>, con la misma API, respuestas fijas y embeddings deterministas. Así la CI prueba la <b>integración</b>, y la calidad del modelo se mide en local con <code>evaluar-calidad-ia.ts</code>. Cada control de seguridad nuevo pasó por un <b>ciclo de falsificación</b>: se rompió a propósito para ver fallar su prueba y después se restauró.</p>
+
+<h2 class="salto">12. Banco de preguntas por ángulo</h2>
+<p class="lead">Respuestas cortas para decir en voz alta. Si piden más detalle, la sección indicada lo tiene.</p>
+
+<h3>Arquitectura y diseño</h3>
+<div class="p"><div class="q">¿Qué estilo de arquitectura es?</div><div class="r">Un monolito modular (Next.js) con procesos de apoyo que se comunican por mensajes: los workers, el programador y el WebSocket. No son microservicios: comparten código e imagen, pero corren por separado y se hablan por RabbitMQ.</div></div>
+<div class="p"><div class="q">¿Por qué no microservicios?</div><div class="r">Somos tres personas y un solo dominio. Separar en servicios agrega red, despliegue y consistencia distribuida sin beneficio real. Lo que sí separamos es lo que tiene otro ritmo: lo lento va a los workers y las conexiones largas al WebSocket.</div></div>
+<div class="p"><div class="q">¿Qué patrones de diseño usaron?</div><div class="r">Interfaz con varias implementaciones en <code>AlmacenObjetos</code> (R2 o memoria), adaptador en el cliente de Ollama, publicador/suscriptor en RabbitMQ, contratos versionados para los mensajes, idempotencia, reintento con espera creciente, cola de muertos, y validación en el borde con zod.</div></div>
+<div class="p"><div class="q">¿Cómo se comunican los componentes?</div><div class="r">Lo síncrono va por HTTP: navegador → Next → gateway → PostgREST/GoTrue → Postgres, y Next → Ollama. Lo asíncrono va por AMQP: tareas en <code>portal.tareas</code> y eventos en <code>portal.eventos</code>. Al navegador se le avisa por WebSocket. Las fotos van por S3 a R2.</div></div>
+<div class="p"><div class="q">¿Qué pasa si se cae cada pieza?</div><div class="r">Si se cae RabbitMQ, las acciones hacen el trabajo en línea. Si se cae Ollama, hay respuesta fija y el buscador vuelve a buscar por palabras. Si se cae el WebSocket, la página funciona y se actualiza al recargar, y el cliente se reconecta solo. Si se cae R2, no se ven las fotos, pero el resto sigue. Si se cae Postgres, el sistema no funciona: es la fuente de verdad.</div></div>
+<div class="p"><div class="q">¿Escala?</div><div class="r">Los workers escalan horizontalmente: se levantan más y RabbitMQ reparte las tareas, y la idempotencia evita duplicados. La app no guarda estado propio, así que también escala. El cuello de botella hoy es la GPU, que da de 10 a 31 s por respuesta. En producción se usaría un servidor de inferencia aparte o un modelo más pequeño para tareas simples.</div></div>
+
+<h3>Base de datos</h3>
+<div class="p"><div class="q">¿Cuál es la relación central del modelo?</div><div class="r">Lead: une comprador, vendedor y propiedad. De él cuelgan la cita y la conversación de IA. El contacto del comprador queda aparte y solo se ve con el lead aceptado.</div></div>
+<div class="p"><div class="q">¿Cómo evitan dos citas al mismo tiempo?</div><div class="r">Con una restricción de exclusión en Postgres: <code>EXCLUDE USING gist (vendedor_id WITH =, rango WITH &amp;&amp;)</code> sobre un <code>tstzrange</code>. Es la base la que lo garantiza, no el código, así que funciona aunque lleguen dos reservas a la vez. Además, una migración serializa las reservas sobre el vendedor para evitar un <i>deadlock</i>.</div></div>
+<div class="p"><div class="q">¿Por qué la dirección va en otra tabla?</div><div class="r">Porque la ficha es pública. Con la dirección en otra tabla y su propia RLS, no hay forma de que una consulta de la ficha la traiga sin querer. El comprador la ve 2 horas antes de su visita.</div></div>
+<div class="p"><div class="q">¿Por qué RLS si ya validan en el servidor?</div><div class="r">Es defensa en profundidad. Si alguna consulta olvida un filtro, Postgres igual no entrega filas ajenas. Y hay pruebas que lo demuestran contra la base real.</div></div>
+<div class="p"><div class="q">¿Qué es <code>SECURITY DEFINER</code> y por qué lo usan?</div><div class="r">La función corre con los permisos de quien la creó, no de quien la llama. Así una operación atómica como reservar una cita puede tocar varias tablas, mientras el usuario no tiene permiso directo de escritura sobre ellas. Le fijamos el <code>search_path</code> y le revocamos <code>EXECUTE</code> a <code>PUBLIC</code>.</div></div>
+<div class="p"><div class="q">¿Está normalizada?</div><div class="r">Sí, en tercera forma normal en lo principal. Hay una redundancia a propósito: <code>leads</code>, <code>citas</code> y <code>mensajes_ia</code> repiten <code>vendedor_id</code> y <code>comprador_id</code>, para que las políticas de RLS sean simples y rápidas sin <i>joins</i>. Un trigger las mantiene sincronizadas.</div></div>
+
+<h3>Migraciones</h3>
+<div class="p"><div class="q">¿Cómo crean la base de datos?</div><div class="r">Con 73 migraciones SQL versionadas por fecha. El contenedor <code>migrador</code> las aplica en orden, cada una en su transacción, registra cuáles ya aplicó en <code>schema_migrations</code>, y en una base nueva corre el seed.</div></div>
+<div class="p"><div class="q">¿Y si quieren cambiar una tabla?</div><div class="r">Se hace una migración nueva con fecha posterior. Las aplicadas nunca se editan: otra base que ya la aplicó no se enteraría del cambio, y el esquema divergiría.</div></div>
+<div class="p"><div class="q">¿Cómo pasaron los datos de la nube a lo local?</div><div class="r">El esquema se reconstruye con las mismas migraciones, y los datos de demo salen del seed y de un script que siembra publicaciones con fotos. No se copiaron datos reales. Lo que se migró fue el almacenamiento de fotos, de Supabase Storage a R2, con su propia migración de esquema.</div></div>
+<div class="p"><div class="q">¿Qué pasa si una migración falla a la mitad?</div><div class="r">Se revierte entera, porque es una transacción, no se registra, y el migrador se detiene. Al corregirla y volver a arrancar, continúa desde ahí.</div></div>
+
+<h3>Inteligencia artificial</h3>
+<div class="p"><div class="q">¿Cómo llaman al modelo?</div><div class="r">Con un <code>POST</code> a <code>/v1/chat/completions</code> de Ollama, la API compatible con OpenAI. Se envían los mensajes (sistema + historial), <code>temperature 0.2</code>, <code>max_tokens 1024</code>, tope de 60 s y un JSON Schema que obliga al modelo a responder <code>{accion, argumentos, mensaje}</code>.</div></div>
+<div class="p"><div class="q">¿Qué es la salida estructurada y por qué la usaron?</div><div class="r">Es obligar al modelo a devolver un JSON que cumple un esquema. Con un modelo de 7B, el <i>function calling</i> nativo llegaba roto o el modelo escribía "Invocando la función…" sin hacer nada. Con el esquema, el código lee la acción y la ejecuta él mismo.</div></div>
+<div class="p"><div class="q">¿Cómo evitan que la IA invente?</div><div class="r">De tres formas. Los datos críticos (horarios, reservas, precios) los pone el código. El RAG le da contexto real. Y la salvaguarda revisa cada enlace y cada precio antes de guardar la respuesta: si no salen de la base, la reemplaza por una respuesta segura.</div></div>
+<div class="p"><div class="q">¿Y la inyección de prompt?</div><div class="r">El contexto recuperado y los títulos de otros vendedores van marcados como datos, no instrucciones, y saneados en una línea. Aunque alguien lograra engañar al modelo, el modelo no tiene poder: no puede reservar fuera de una franja libre real, ni ver datos de otro usuario, porque las herramientas las ejecuta el código con los permisos del comprador.</div></div>
+<div class="p"><div class="q">¿Por qué local y no en la nube?</div><div class="r">Era un requisito. Además, las conversaciones no salen del equipo y no hay costo por uso. El costo es la latencia: entre 10 y 31 s por respuesta en una RTX 5050 de 8 GB.</div></div>
+<div class="p"><div class="q">¿Cómo controlan el abuso?</div><div class="r">Con una función SQL atómica: 10 turnos y 80 000 tokens por conversación, 5 mensajes por minuto y 3 conversaciones activas por comprador. El tope de tokens subió de 15 000 a 80 000 porque el prompt local es largo y con 15 000 la conversación se cortaba al cuarto turno.</div></div>
+<div class="p"><div class="q">¿Cómo midieron la calidad?</div><div class="r">Con <code>scripts/evaluar-calidad-ia.ts</code> contra el modelo real en local: casos de agendamiento, preguntas de política y pedidos de alternativas. En la CI se usa un Ollama falso, porque ahí se prueba la integración, no la calidad del modelo.</div></div>
+
+<h3>RAG</h3>
+<div class="p"><div class="q">¿Qué es RAG y cómo lo aplican?</div><div class="r">Recuperar información relevante y dársela al modelo como contexto. El mensaje se convierte en un vector con bge-m3 (1024 dimensiones) y pgvector busca por coseno los fragmentos de políticas y las propiedades parecidas más cercanos.</div></div>
+<div class="p"><div class="q">¿Por qué pgvector y no una base vectorial aparte?</div><div class="r">Porque ya teníamos Postgres: los vectores viven junto a los datos, con la misma RLS y las mismas transacciones, y se puede filtrar "solo publicadas" en la misma consulta. Una base aparte sería otro servicio que mantener sincronizado.</div></div>
+<div class="p"><div class="q">¿Cuándo se actualizan los vectores?</div><div class="r">Al editar o cambiar el estado de una propiedad se encola <code>propiedad.indexar</code>. El worker compara una huella del texto: si no cambió, no recalcula, y si la propiedad ya no está publicada, borra su vector.</div></div>
+<div class="p"><div class="q">¿Qué índice usan?</div><div class="r">HNSW por distancia coseno. Es aproximado pero muy rápido, y para unos cientos o miles de propiedades la precisión es más que suficiente.</div></div>
+
+<h3>Colas y WebSockets</h3>
+<div class="p"><div class="q">¿Qué garantiza que una tarea no se ejecute dos veces?</div><div class="r">RabbitMQ entrega "al menos una vez". Por eso cada sobre trae un id, y antes de ejecutar se consulta <code>tareas_procesadas (tarea, id)</code>. Además, los manejadores son idempotentes por diseño: <code>UNIQUE (lead_id)</code> en conversaciones y la huella en el indexado.</div></div>
+<div class="p"><div class="q">¿Qué es la cola de muertos?</div><div class="r">Donde van las tareas que no se pueden procesar: contrato inválido, error permanente o cuatro intentos fallidos. Quedan con el motivo para revisarlas a mano, sin bloquear la cola principal.</div></div>
+<div class="p"><div class="q">¿Por qué el evento del WebSocket no trae los datos?</div><div class="r">Para no filtrar información. El servidor WebSocket no conoce permisos finos. El evento solo dice "esta conversación cambió", y el navegador vuelve a pedir los datos con su sesión, así RLS sigue siendo quien decide.</div></div>
+<div class="p"><div class="q">¿Cómo autentican el WebSocket?</div><div class="r">El navegador no puede mandar cabeceras en el WebSocket. Por eso primero pide un ticket JWT de 60 s por HTTP, con su sesión, y lo envía como subprotocolo. El servidor valida la firma, la expiración y el <code>Origin</code>.</div></div>
+<div class="p"><div class="q">¿Qué es el keep-alive?</div><div class="r">Un ping cada 30 s: si el cliente no responde con pong, se cierra la conexión muerta. El cliente se reconecta con espera creciente, y cada hora se fuerza un cierre para renovar el ticket.</div></div>
+
+<h3>Seguridad</h3>
+<div class="p"><div class="q">¿Dónde guardan los secretos?</div><div class="r">En <code>.env.local</code> y <code>.env.docker</code>, que se generan en cada equipo y están en <code>.gitignore</code>. Nunca van en <code>NEXT_PUBLIC_*</code> ni en la imagen de Docker. La CI corre gitleaks.</div></div>
+<div class="p"><div class="q">¿Por qué el bucket es privado?</div><div class="r">Las fotos de una propiedad en borrador o rechazada no deben verse. Con URL firmada de 10 minutos, emitida solo si la propiedad está publicada, controlamos quién ve qué.</div></div>
+<div class="p"><div class="q">¿Qué es la CSP con nonce?</div><div class="r">Una política que solo deja ejecutar los scripts que traen un número aleatorio distinto en cada petición. Bloquea la inyección de scripts (XSS). El costo es que ninguna página puede ser estática.</div></div>
+<div class="p"><div class="q">¿Qué ve el comprador del vendedor y viceversa?</div><div class="r">El vendedor ve el nombre mostrado y el mensaje del lead; el correo y el teléfono solo si lo acepta. El comprador ve la ficha pública, y la dirección exacta solo 2 horas antes de su visita.</div></div>
+
+<h3>Pruebas, proceso y autocrítica</h3>
+<div class="p"><div class="q">¿Cómo saben que una prueba de seguridad sirve?</div><div class="r">Con el ciclo de falsificación: rompimos el control a propósito, vimos fallar la prueba y lo restauramos. Además, las pruebas de denegación verifican el código exacto de error y el caso permitido en la misma prueba.</div></div>
+<div class="p"><div class="q">¿Cuál fue el problema más difícil?</div><div class="r">Que el modelo de 7B agendara bien. Negaba franjas libres, confundía la zona horaria (proponía las 13:00 UTC, que son las 8:00 en Bogotá) y propuso fechas de 2022. Se resolvió quitándole la decisión: el código extrae el día y la hora y reserva la franja real.</div></div>
+<div class="p"><div class="q">¿Qué mejorarían?</div><div class="r">Un servidor de inferencia más rápido o un modelo con mejor manejo de fechas. Monitoreo de la cola de muertos con alertas. Desplegar en un servidor real con HTTPS y la verificación de contraseñas filtradas. Y unificar los componentes duplicados entre <code>src/components</code> y <code>src/componentes</code>.</div></div>
+<div class="p"><div class="q">¿Cómo trabajaron en equipo?</div><div class="r">Con ramas y pull requests en GitHub: cada cambio pasa la CI completa antes de fusionarse. Los commits siguen Conventional Commits en español, y las reglas del proyecto están escritas en <code>CLAUDE.md</code> y en <code>docs/ESTADO-Y-GUIA.md</code>.</div></div>
+
+<div class="caja ocre"><b>Si no saben una respuesta:</b> digan dónde está en el código ("eso lo resuelve <code>salvaguarda.ts</code>") y ofrezcan mostrarlo. Abrir el archivo en vivo convence más que una respuesta improvisada.</div>
+
+<script type="text/plain" id="src-arq">
+flowchart LR
+    nav["Navegador"] -- HTTPS --> next["Next.js 16<br/>proxy.ts · páginas · server actions"]
+    next --> gw["Gateway nginx"]
+    gw --> gotrue["GoTrue<br/>auth · MFA"]
+    gw --> rest["PostgREST"]
+    gotrue & rest --> pg[("Postgres 17<br/>RLS · pgvector")]
+    next -. tareas y eventos .-> mq{{"RabbitMQ"}}
+    mq -. consume .-> wk["Workers"]
+    prog["Programador"] -. tareas diarias .-> mq
+    wk --> gw
+    wk --> ol["Ollama · GPU<br/>qwen2.5:7b · bge-m3"]
+    next --> ol
+    wk --> mail["Mailpit"]
+    mq -. eventos .-> ws["Servidor WebSocket"]
+    ws <-- "ticket JWT · ping" --> nav
+    next -- S3 --> r2[("Cloudflare R2")]
+    nav -- URL firmada --> r2
+</script>
+
+<script type="text/plain" id="src-er">
+erDiagram
+    perfiles ||--o{ propiedades : "publica"
+    barrios ||--o{ propiedades : "ubica"
+    propiedades ||--o{ imagenes_propiedad : "tiene"
+    propiedades ||--o| propiedades_ubicacion : "dirección privada"
+    propiedades ||--o| propiedades_embeddings : "vector"
+    propiedades ||--o{ leads : "recibe"
+    perfiles ||--o{ leads : "comprador / vendedor"
+    leads ||--o| leads_contacto : "contacto"
+    leads ||--o{ citas : "agenda"
+    leads ||--o| conversaciones_ia : "chat"
+    conversaciones_ia ||--o{ mensajes_ia : "contiene"
+    perfiles ||--o{ disponibilidad_semanal : "horario"
+    perfiles ||--o{ fechas_bloqueadas : "bloquea"
+    citas ||--o{ faltas_cita : "genera"
+    perfiles ||--o{ favoritos : "guarda"
+    perfiles ||--o{ busquedas_guardadas : "guarda"
+    propiedades ||--o{ pagos_posicionamiento : "destaca"
+    perfiles { uuid id PK "= auth.users" text rol text nombre }
+    propiedades { uuid id PK uuid vendedor_id FK text estado numeric precio text slug }
+    leads { uuid id PK uuid propiedad_id FK uuid comprador_id FK uuid vendedor_id FK text estado }
+    citas { uuid id PK uuid lead_id FK tstzrange rango "EXCLUDE gist" text estado }
+    conversaciones_ia { uuid id PK uuid lead_id FK "UNIQUE" timestamptz franja_propuesta }
+    mensajes_ia { uuid id PK text emisor int tokens_entrada jsonb tool_calls }
+    propiedades_embeddings { uuid propiedad_id PK text huella vector embedding "1024 HNSW" }
+</script>
+
+<script type="text/plain" id="src-migrador">
+flowchart LR
+    a["Postgres arranca"] --> b["migrador:<br/>crea schema_migrations"]
+    b --> c{"¿versión ya<br/>registrada?"}
+    c -- sí --> d["salta"]
+    c -- no --> e["aplica en una transacción<br/>+ registra la versión"]
+    e -- error --> f["rollback y se detiene"]
+    d & e --> g{"¿base nueva y<br/>SEMBRAR=true?"}
+    g -- sí --> h["seed.sql"]
+    g -- no --> i["NOTIFY pgrst<br/>reload schema"]
+    h --> i
+</script>
+
+<script type="text/plain" id="src-ia">
+sequenceDiagram
+    autonumber
+    actor C as Comprador
+    participant A as Server action
+    participant DB as Postgres
+    participant O as Ollama
+    participant MQ as RabbitMQ
+    C->>A: envía mensaje
+    A->>DB: registrar_mensaje_comprador_ia (límites)
+    A->>O: embedding (bge-m3)
+    A->>DB: buscar_conocimiento + parecidas
+    A->>O: chat/completions (qwen2.5:7b, json_schema)
+    O-->>A: {accion: consultar_disponibilidad}
+    A->>DB: franjas libres reales
+    A->>O: resultado de la herramienta
+    O-->>A: {accion: responder, mensaje}
+    A->>A: salvaguarda (enlaces y precios)
+    A->>DB: guarda mensaje + auditoría
+    A->>MQ: evento conversacion.actualizada
+    A-->>C: respuesta
+</script>
+
+<script type="text/plain" id="src-colas">
+flowchart LR
+    pub["Publicador"] --> ex["portal.tareas"]
+    ex --> q["cola de la tarea"]
+    q --> w{"Worker"}
+    w -- ok --> ack["ack + tareas_procesadas"]
+    w -- "falla (menos de 4)" --> rq["espera 5 s / 30 s / 2 min"]
+    rq -- dead-letter --> ex
+    w -- "inválida o 4 fallos" --> dlx["portal.muertos"]
+</script>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: false, theme: 'base', securityLevel: 'strict', fontFamily: 'Karla, sans-serif',
+    themeVariables: {
+      fontFamily: 'Karla, sans-serif', fontSize: '14px',
+      primaryColor: '#E6F1EF', primaryBorderColor: '#0B6B5F', primaryTextColor: '#1F2A28',
+      secondaryColor: '#FBF1E4', tertiaryColor: '#FBF8F3', lineColor: '#5B6764',
+      clusterBkg: '#FBF8F3', clusterBorder: '#C9BFAE', edgeLabelBackground: '#FFFFFF',
+      actorBkg: '#E6F1EF', actorBorder: '#0B6B5F', signalColor: '#1F2A28', noteBkgColor: '#FBF1E4',
+    },
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+    sequence: { useMaxWidth: true, mirrorActors: false, actorFontWeight: 700 },
+    er: { useMaxWidth: true },
+  });
+  (async () => {
+    await document.fonts.ready;
+    const errores = [];
+    for (const div of document.querySelectorAll('[data-diagrama]')) {
+      const id = div.dataset.diagrama;
+      try {
+        const { svg } = await mermaid.render('svg-' + id, document.getElementById('src-' + id).textContent.trim());
+        div.innerHTML = svg;
+      } catch (e) {
+        errores.push(id + ': ' + (e && e.message ? e.message : e));
+        div.textContent = 'Error en el diagrama ' + id;
+      }
+    }
+    window.__errores = errores;
+    window.__listo = true;
+  })();
+</script>
+</body>
+</html>
